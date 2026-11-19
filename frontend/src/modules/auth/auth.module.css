@@ -1,0 +1,28 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.heading h1 {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.heading p {
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+.submit {
+  margin-top: var(--space-2);
+  flex-direction: row-reverse;
+}
+.switch {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}

@@ -1,0 +1,415 @@
+/* ================= Brand ================= */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.brand:hover {
+  text-decoration: none;
+}
+.brandOnDark {
+  color: #fff;
+}
+
+.langSelect {
+  appearance: none;
+  min-height: 34px;
+  padding: 0 30px 0 32px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+}
+.langWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.langWrap > svg {
+  position: absolute;
+  pointer-events: none;
+  color: var(--color-text-subtle);
+}
+.langWrap > svg:first-of-type {
+  left: 11px;
+}
+.langWrap > svg:last-of-type {
+  right: 10px;
+}
+
+/* ================= Auth ================= */
+.authShell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(420px, 1fr) minmax(0, 1.1fr);
+}
+.authPanel {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-8) clamp(32px, 5vw, 64px);
+  background: var(--gradient-panel);
+  color: #fff;
+}
+.authPanel > *:not(:first-child) {
+  position: relative;
+}
+.panelHeadline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 520px;
+}
+.panelHeadline h2 {
+  max-width: 16ch;
+  font-size: clamp(28px, 2.8vw, 40px);
+  line-height: 1.08;
+}
+.panelHeadline p {
+  color: rgb(255 255 255 / 75%);
+  font-size: 16px;
+}
+.panelFoot {
+  font-size: 13px;
+  color: rgb(255 255 255 / 60%);
+}
+
+.authMain {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6) clamp(20px, 4vw, 56px);
+}
+.authTop {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-3);
+}
+.authMobileBrand {
+  display: none;
+  margin-right: auto;
+}
+.authFormArea {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-7) 0;
+}
+.authFormInner {
+  width: 100%;
+  max-width: 400px;
+  animation: fade-up 400ms var(--ease) both;
+}
+
+/* Short laptop screens: keep the orbit, drop secondary copy. */
+@media (max-height: 780px) {
+  .authPanel {
+    padding-top: var(--space-6);
+    padding-bottom: var(--space-5);
+    gap: var(--space-3);
+  }
+  .panelHeadline p,
+  .panelFoot {
+    display: none;
+  }
+}
+
+@media (max-width: 959px) {
+  .authShell {
+    grid-template-columns: 1fr;
+  }
+  .authPanel {
+    display: none;
+  }
+  .authMobileBrand {
+    display: inline-flex;
+  }
+}
+
+/* ================= App shell ================= */
+.appShell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-4);
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  backdrop-filter: blur(12px);
+  border-right: 1px solid var(--color-border);
+  overflow-y: auto;
+}
+.sidebarBrand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-1) 0 var(--space-2);
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+}
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.navGroupTitle {
+  padding: 0 var(--space-3) var(--space-1);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+.navLink {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-weight: 550;
+  font-size: 14px;
+  text-decoration: none;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.navLink:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.navLink svg {
+  flex: none;
+}
+.navLabel {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.navSoon {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+}
+.navLinkActive,
+.navLinkActive:hover {
+  background: transparent;
+  color: var(--color-primary);
+}
+.navActiveBg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+.navActiveBg::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-primary);
+}
+.navLink > :not(.navActiveBg) {
+  position: relative;
+  z-index: 1;
+}
+.navIcon {
+  transition: transform 220ms var(--ease);
+}
+.navLink:hover .navIcon {
+  transform: translateX(2px) scale(1.06);
+}
+
+.userCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.userMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.userName {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.userEmail {
+  font-size: 12px;
+  color: var(--color-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.iconButton:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+.logoutButton:hover {
+  color: var(--color-danger);
+}
+.themeIcon {
+  display: inline-grid;
+  place-items: center;
+}
+.mobileActions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.main {
+  min-width: 0;
+  padding: var(--space-7) clamp(20px, 4vw, 48px) var(--space-9);
+}
+.mainInner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+
+.mobileTop {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-5);
+}
+
+/* Mobile tab bar */
+.tabBar {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .appShell {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    display: none;
+  }
+  .main {
+    padding: var(--space-5) var(--space-4) calc(84px + env(safe-area-inset-bottom));
+  }
+  .mobileTop {
+    display: flex;
+  }
+  .tabBar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--color-border);
+  }
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-text-subtle);
+    text-decoration: none;
+  }
+  .tab:hover {
+    text-decoration: none;
+  }
+  .tabActive {
+    color: var(--color-primary);
+  }
+}
+
+/* ---------- More (phones) ---------- */
+.moreList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.moreItem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.moreItem:hover {
+  text-decoration: none;
+  border-color: var(--color-primary);
+}
+.moreItem svg {
+  color: var(--color-primary);
+}
+.moreItem small {
+  color: var(--color-text-subtle);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.brandActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

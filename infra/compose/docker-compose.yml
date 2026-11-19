@@ -1,0 +1,132 @@
+# Local development: `make up` (or: docker compose -f infra/compose/docker-compose.yml up --build)
+name: lifeos
+
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: config.settings.local
+  DATABASE_URL: postgres://lifeos:lifeos@db:5432/lifeos
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  EMAIL_HOST: mailpit
+  EMAIL_PORT: "1025"
+  # Sign-in/registration limit; CI raises it because every e2e scenario registers a user.
+  THROTTLE_AUTH: ${THROTTLE_AUTH:-10/min}
+  # AI assistant: off unless configured. AI_PROVIDER=fake is a scripted demo that never calls out.
+  AI_ENABLED: ${AI_ENABLED:-false}
+  # fake | anthropic | openrouter | ollama
+  AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+  # Empty means the provider's default model.
+  AI_MODEL: ${AI_MODEL:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+  # The host's Ollama is reachable through host.docker.internal (see extra_hosts below).
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+
+# Containers come back after a reboot; the desktop autostart runs `compose up -d` as well.
+x-backend-extra: &backend-extra
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  restart: unless-stopped
+
+x-backend-build: &backend-build
+  context: ../..
+  dockerfile: infra/docker/Dockerfile.backend
+  target: dev
+
+# All backend services share one dev image. The explicit name keeps it apart from the
+# production image (lifeos-backend:latest) that docker-compose.prod.yml uses by default.
+x-backend-image: &backend-image lifeos-dev-backend:latest
+
+services:
+  db:
+    <<: *backend-extra
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lifeos
+      POSTGRES_USER: lifeos
+      POSTGRES_PASSWORD: lifeos
+    ports: ["5434:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lifeos -d lifeos"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    <<: *backend-extra
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    <<: *backend-extra
+    # One-shot job: it must exit and stay exited, so no restart policy.
+    restart: "no"
+    build: *backend-build
+    image: *backend-image
+    environment: *backend-env
+    command: python manage.py migrate --noinput
+    volumes: ["../../backend:/app"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  backend:
+    <<: *backend-extra
+    build: *backend-build
+    image: *backend-image
+    environment: *backend-env
+    ports: ["8000:8000"]
+    volumes: ["../../backend:/app"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/ready/"]
+      interval: 10s
+      retries: 10
+
+  worker:
+    <<: *backend-extra
+    build: *backend-build
+    image: *backend-image
+    environment: *backend-env
+    command: celery -A config worker -Q default,ai,reports -l info
+    volumes: ["../../backend:/app"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  beat:
+    <<: *backend-extra
+    build: *backend-build
+    image: *backend-image
+    environment: *backend-env
+    command: celery -A config beat -l info
+    volumes: ["../../backend:/app"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  frontend:
+    <<: *backend-extra
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    ports: ["5173:5173"]
+    volumes:
+      - ../../frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on: [backend]
+
+  mailpit:
+    <<: *backend-extra
+    image: axllent/mailpit:v1.21
+    ports: ["8025:8025", "1025:1025"]
+
+volumes:
+  pgdata:
+  frontend_node_modules:

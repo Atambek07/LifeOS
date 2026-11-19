@@ -1,0 +1,81 @@
+{
+  "greeting": {
+    "morning": "Good morning, {{name}}",
+    "day": "Good afternoon, {{name}}",
+    "evening": "Good evening, {{name}}",
+    "night": "Good night, {{name}}"
+  },
+  "today": "Today",
+  "timezoneNote": "Time zone: {{tz}}",
+  "lead": {
+    "morning": "A good moment to set what matters today.",
+    "day": "A good time to check how the day is going.",
+    "evening": "Wrap up the day and jot down your thoughts.",
+    "night": "Time to rest — tomorrow can wait."
+  },
+  "todayTitle": "Your day",
+  "openModule": "Open section",
+  "widgets": {
+    "schedule": {
+      "title": "Today's schedule",
+      "empty": "Events and focus blocks appear here together with the schedule module.",
+      "none": "No events today.",
+      "add": "Plan your day",
+      "now": "Now"
+    },
+    "tasks": {
+      "title": "Today's tasks",
+      "empty": "Tasks due today and your inbox.",
+      "none": "No tasks due today.",
+      "allDone": "All done for today!",
+      "inbox": "In the Inbox: {{count}}"
+    },
+    "free": {
+      "title": "Free time",
+      "empty": "Open slots inside your working day.",
+      "busy": "{{busy}} h busy in your working window"
+    },
+    "habits": {
+      "title": "Habits",
+      "none": "No habits for today.",
+      "add": "Create a habit"
+    },
+    "goals": {
+      "title": "Active goals",
+      "none": "No active goals.",
+      "add": "Set a goal"
+    },
+    "focus": {
+      "title": "Day stats",
+      "empty": "How much time went into deep work."
+    }
+  },
+  "day": {
+    "title": "Working day",
+    "left": "{{time}} left",
+    "before": "Starts in {{time}}",
+    "after": "Working day is over"
+  },
+  "units": {
+    "hm": "{{h}} h {{m}} min",
+    "m": "{{m}} min",
+    "hours": "{{value}} h"
+  },
+  "week": {
+    "title": "Week"
+  },
+  "year": {
+    "title": "Year {{year}}"
+  },
+  "dayHint": "Today’s schedule, tasks and free time in one place.",
+  "openSchedule": "Open schedule",
+  "openTasks": "All tasks",
+  "stats": {
+    "focus": "Focus",
+    "planned": "Planned",
+    "done": "Tasks done",
+    "tracked": "Tracked"
+  },
+  "openHabits": "All habits",
+  "openGoals": "All goals"
+}

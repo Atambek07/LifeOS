@@ -1,0 +1,67 @@
+{
+  "title": "Settings",
+  "profile": {
+    "title": "Profile and preferences",
+    "displayName": "Name",
+    "email": "Email",
+    "language": "Language",
+    "timezone": "Time zone",
+    "timeFormat": "Time format",
+    "timeFormat12": "12-hour",
+    "timeFormat24": "24-hour",
+    "weekStart": "Week starts on",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "dayStart": "Day starts",
+    "dayEnd": "Day ends",
+    "dayWindowHint": "Used to calculate free time."
+  },
+  "weekdays": {
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday",
+    "7": "Sunday"
+  },
+  "subtitle": "How LifeOS shows time, language and appearance.",
+  "unsaved": "You have unsaved changes",
+  "allSaved": "All changes saved",
+  "sections": {
+    "profile": {
+      "title": "Profile",
+      "description": "How the app addresses you."
+    },
+    "region": {
+      "title": "Language and region",
+      "description": "Interface language, time zone and date format."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Light, dark or follow the system."
+    },
+    "day": {
+      "title": "Working day",
+      "description": "The window in which LifeOS looks for free time."
+    }
+  },
+  "tabs": {
+    "profile": "Profile",
+    "categories": "Categories"
+  },
+  "categories": {
+    "subtitle": "Categories colour tasks and events and show where your time goes.",
+    "placeholder": "New category",
+    "add": "Add",
+    "color": "Colour",
+    "name": "Name",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "archive": "Archive",
+    "empty": "No categories yet."
+  }
+}

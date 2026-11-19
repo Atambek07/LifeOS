@@ -1,0 +1,136 @@
+{
+  "appName": "LifeOS",
+  "nav": {
+    "dashboard": "Dashboard",
+    "schedule": "Schedule",
+    "tasks": "Tasks",
+    "habits": "Habits",
+    "goals": "Goals",
+    "journal": "Journal",
+    "time": "Time tracking",
+    "analytics": "Analytics",
+    "reviews": "Weekly review",
+    "wellness": "Wellness",
+    "assistant": "AI assistant",
+    "settings": "Settings",
+    "logout": "Sign out",
+    "mainNavigation": "Main navigation",
+    "groups": {
+      "planning": "Planning",
+      "growth": "Growth",
+      "insight": "Insight"
+    },
+    "soon": "Coming · {{phase}}",
+    "more": "More"
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "retry": "Retry",
+    "close": "Close"
+  },
+  "status": {
+    "loading": "Loading…",
+    "saved": "Saved"
+  },
+  "placeholder": {
+    "title": "The “{{module}}” module is coming soon",
+    "description": "This section will be built in {{phase}} according to the roadmap.",
+    "badge": "Arrives in {{phase}}"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "action": "Go to dashboard",
+    "description": "This page does not seem to exist. Head back to the dashboard and continue from there."
+  },
+  "categories": {
+    "system": {
+      "work": "Work",
+      "study": "Study",
+      "health": "Health",
+      "sport": "Sport",
+      "personal": "Personal",
+      "rest": "Rest",
+      "household": "Household",
+      "social": "Social"
+    }
+  },
+  "errors": {
+    "VALIDATION_ERROR": "Please check the entered data.",
+    "NOT_AUTHENTICATED": "Please sign in.",
+    "TOKEN_EXPIRED": "Your session has expired. Please sign in again.",
+    "REFRESH_INVALID": "Your session has expired. Please sign in again.",
+    "INVALID_CREDENTIALS": "Incorrect email or password.",
+    "EMAIL_TAKEN": "An account with this email already exists.",
+    "REGISTRATION_CLOSED": "Registration is closed.",
+    "PERMISSION_DENIED": "You do not have permission to do this.",
+    "CSRF_FAILED": "Security check failed. Please reload the page.",
+    "NOT_FOUND": "Not found.",
+    "RATE_LIMITED": "Too many requests. Try again later.",
+    "INTERNAL_ERROR": "Internal server error.",
+    "NETWORK_ERROR": "Cannot reach the server.",
+    "UNKNOWN_ERROR": "Something went wrong.",
+    "HABIT_ALREADY_LOGGED": "This day is already logged.",
+    "HABIT_TYPE_LOCKED": "The habit type cannot change after the first records — create a new habit.",
+    "HABIT_LOG_VOIDED": "This record is already voided.",
+    "TIMER_ALREADY_RUNNING": "A timer is already running.",
+    "NO_ACTIVE_TIMER": "No timer is running.",
+    "DUPLICATE_TIME_ENTRY": "This time entry already exists.",
+    "JOURNAL_DAILY_EXISTS": "This day’s reflection already exists.",
+    "GOAL_PROGRESS_AUTOMATIC": "This goal’s progress is calculated automatically.",
+    "INVALID_STATUS_TRANSITION": "This status change is not allowed.",
+    "SCHEDULE_CONFLICT": "The time overlaps a fixed event.",
+    "REVIEW_ALREADY_COMPLETED": "This review is already completed.",
+    "AI_CONSENT_REQUIRED": "Turn the assistant on and choose what it may read.",
+    "AI_PROVIDER_UNAVAILABLE": "AI is unavailable right now. Everything else works.",
+    "AI_QUOTA_EXCEEDED": "The monthly AI limit is reached.",
+    "AI_ACTION_NOT_PENDING": "This draft was already handled.",
+    "AI_ACTION_EXPIRED": "The draft expired — ask the assistant again.",
+    "AI_ACTION_NOT_REVERTIBLE": "Can’t undo: the created item was already changed.",
+    "AI_ACTION_UNSUPPORTED": "This kind of action is not supported yet.",
+    "AI_INVALID_OUTPUT": "Could not build the action."
+  },
+  "modules": {
+    "schedule": {
+      "description": "Your day, week and month on one screen: fixed events, focus blocks and free time.",
+      "features": ["Day / Week / Month", "Recurring events", "Conflict detection"]
+    },
+    "tasks": {
+      "description": "Everything you need to do, from a quick capture in the inbox to done.",
+      "features": ["Inbox", "Subtasks and priorities", "Postponement history"]
+    },
+    "habits": {
+      "description": "Routines with honest stats: streaks, consistency and rest days.",
+      "features": ["Yes/no, minutes, count, scale", "Streaks", "Heatmap"]
+    },
+    "goals": {
+      "description": "Long-term goals broken into milestones and linked to tasks.",
+      "features": ["Goal hierarchy", "Milestones", "Progress in percent"]
+    },
+    "journal": {
+      "description": "A daily reflection template and free notes — for your eyes only.",
+      "features": ["Daily template", "Mood and energy", "Search"]
+    },
+    "time": {
+      "description": "A timer and manual entries to compare plan with reality.",
+      "features": ["One active timer", "Pomodoro", "Plan vs actual"]
+    },
+    "analytics": {
+      "description": "Objective metrics with explainable formulas — no single “life score”.",
+      "features": ["Task completion", "Habit consistency", "Focus hours"]
+    },
+    "reviews": {
+      "description": "A weekly review: results, unfinished tasks and next week's focus.",
+      "features": ["Stats snapshot", "Task decisions", "Review history"]
+    },
+    "wellness": {
+      "description": "Sleep, mood, energy and stress — to notice overload in time.",
+      "features": ["Sleep", "Check-ins", "Trends"]
+    },
+    "assistant": {
+      "description": "AI suggests tasks and schedules but never changes anything without your confirmation.",
+      "features": ["Quick capture", "Week planning", "Insights"]
+    }
+  }
+}

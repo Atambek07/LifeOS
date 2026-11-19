@@ -1,0 +1,334 @@
+/*
+ * LifeOS design tokens. Light is the primary theme, dark the alternative (PRD §15).
+ * Calm neutrals, one indigo accent, a brand gradient used sparingly.
+ */
+:root {
+  --font-sans:
+    'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-feature: 'cv11', 'ss01', 'ss03';
+  --font-display: 'Unbounded Variable', 'Inter Variable', system-ui, sans-serif;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 56px;
+
+  --sidebar-width: 264px;
+  --content-max: 1120px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Light */
+  --color-bg: #f5f6fa;
+  --color-bg-accent: radial-gradient(1200px 600px at 100% -10%, #eef0ff 0%, transparent 60%);
+  --color-surface: #ffffff;
+  --color-surface-2: #f2f3f8;
+  --color-surface-3: #e9ebf3;
+  --color-border: #e3e5ee;
+  --color-border-strong: #d3d6e2;
+  --color-text: #12141c;
+  --color-text-muted: #5b6176;
+  --color-text-subtle: #8a90a3;
+  --color-primary: #5650e6;
+  --color-primary-hover: #4740d4;
+  --color-primary-soft: #eeedfd;
+  --color-primary-contrast: #ffffff;
+  --color-danger: #c4323a;
+  --color-danger-soft: #fdeeee;
+  --color-success: #15803d;
+  --color-success-soft: #e8f6ee;
+  --color-warning: #b45309;
+  --color-warning-soft: #fdf3e3;
+  --color-focus: #6d67f0;
+  --gradient-brand: linear-gradient(135deg, #5650e6 0%, #8b5cf6 55%, #d946ef 100%);
+  --gradient-panel: linear-gradient(160deg, #1d1a4d 0%, #3b2a8c 55%, #6d28d9 100%);
+  --shadow-xs: 0 1px 2px rgb(18 20 28 / 5%);
+  --shadow-sm: 0 1px 2px rgb(18 20 28 / 4%), 0 2px 6px rgb(18 20 28 / 5%);
+  --shadow-md: 0 2px 4px rgb(18 20 28 / 4%), 0 10px 24px -6px rgb(18 20 28 / 10%);
+  --shadow-lg: 0 24px 60px -20px rgb(40 30 120 / 35%);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-bg: #0b0c11;
+    --color-bg-accent: radial-gradient(1200px 600px at 100% -10%, #1b1840 0%, transparent 60%);
+    --color-surface: #13151d;
+    --color-surface-2: #1a1d27;
+    --color-surface-3: #232735;
+    --color-border: #252a37;
+    --color-border-strong: #333a4b;
+    --color-text: #eceef5;
+    --color-text-muted: #a1a7ba;
+    --color-text-subtle: #727a90;
+    --color-primary: #8f8bff;
+    --color-primary-hover: #aaa7ff;
+    --color-primary-soft: #23214a;
+    --color-primary-contrast: #0b0c11;
+    --color-danger: #f2878b;
+    --color-danger-soft: #3a1c20;
+    --color-success: #6ad49a;
+    --color-success-soft: #14301f;
+    --color-warning: #f3b660;
+    --color-warning-soft: #33250f;
+    --color-focus: #aaa7ff;
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 60%);
+    --shadow-lg: 0 24px 60px -20px rgb(0 0 0 / 70%);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #0b0c11;
+  --color-bg-accent: radial-gradient(1200px 600px at 100% -10%, #1b1840 0%, transparent 60%);
+  --color-surface: #13151d;
+  --color-surface-2: #1a1d27;
+  --color-surface-3: #232735;
+  --color-border: #252a37;
+  --color-border-strong: #333a4b;
+  --color-text: #eceef5;
+  --color-text-muted: #a1a7ba;
+  --color-text-subtle: #727a90;
+  --color-primary: #8f8bff;
+  --color-primary-hover: #aaa7ff;
+  --color-primary-soft: #23214a;
+  --color-primary-contrast: #0b0c11;
+  --color-danger: #f2878b;
+  --color-danger-soft: #3a1c20;
+  --color-success: #6ad49a;
+  --color-success-soft: #14301f;
+  --color-warning: #f3b660;
+  --color-warning-soft: #33250f;
+  --color-focus: #aaa7ff;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 60%);
+  --shadow-lg: 0 24px 60px -20px rgb(0 0 0 / 70%);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: var(--font-feature);
+  font-size: 15px;
+  line-height: 1.55;
+  letter-spacing: -0.006em;
+  color: var(--color-text);
+  background: var(--color-bg-accent), var(--color-bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+  font-weight: 650;
+}
+
+/* Display face for page-level headings: the wide, geometric Unbounded gives LifeOS its voice. */
+h1,
+.display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+  font-weight: 550;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+::selection {
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Film grain over everything: breaks the flat "template" look of pure gradients. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-theme='dark'] body::after {
+  opacity: 0.07;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) body::after {
+    opacity: 0.07;
+  }
+}
+
+/* Route changes use the View Transitions API (react-router `viewTransition`). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease);
+}
+::view-transition-old(root) {
+  animation-name: vt-out;
+}
+::view-transition-new(root) {
+  animation-name: vt-in;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+    filter: blur(2px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(2px);
+  }
+}
+
+/* Slowly drifting colour fields used inside hero panels. */
+@keyframes aurora-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-12%, 14%) scale(1.15);
+  }
+}
+@keyframes aurora-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1.1);
+  }
+  50% {
+    transform: translate(16%, -10%) scale(0.9);
+  }
+}
+@keyframes aurora-c {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(-8%, -16%) rotate(25deg);
+  }
+}
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes counter-orbit {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

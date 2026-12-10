@@ -25,9 +25,7 @@ export default function PlaceholderPage({
       <IconTile size={64}>
         <Icon size={30} strokeWidth={1.5} />
       </IconTile>
-      <Badge tone="neutral">
-        {t('placeholder.badge', { phase })}
-      </Badge>
+      <Badge tone="neutral">{t('placeholder.badge', { phase })}</Badge>
       <h1 className={styles.title}>{t(`nav.${moduleKey}`)}</h1>
       <p className={styles.description}>{t(`modules.${moduleKey}.description`)}</p>
       {list.length ? (

@@ -22,8 +22,8 @@
 | ![Утренний план](docs/screenshots/bot-morning.png) | ![Что сейчас](docs/screenshots/bot-now.png) |
 | **Итог дня** | **Обзор недели и подстройка** |
 | ![Итог дня](docs/screenshots/bot-evening.png) | ![Обзор недели](docs/screenshots/bot-review.png) |
-| **Учёба, деньги, Коран, близкие** | |
-| ![Жизнь](docs/screenshots/bot-life.png) | |
+
+<p align="center"><b>Учёба, деньги, близкие</b><br><img src="docs/screenshots/bot-life.png" alt="Учёба, деньги, близкие" width="49%"></p>
 
 ### Сайт: главная
 
@@ -46,8 +46,8 @@
 | ![Задачи](docs/screenshots/personal-tasks.png) | ![Карточка задачи](docs/screenshots/personal-task-drawer.png) |
 | **Входящие** | **Цели** |
 | ![Входящие](docs/screenshots/personal-inbox.png) | ![Цели](docs/screenshots/personal-goals.png) |
-| **Цель: прогресс по страницам** | |
-| ![Цель](docs/screenshots/personal-goal-detail.png) | |
+
+<p align="center"><b>Цель: прогресс по страницам</b><br><img src="docs/screenshots/personal-goal-detail.png" alt="Цель" width="49%"></p>
 
 ### Сайт: анализ
 

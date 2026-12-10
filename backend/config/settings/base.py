@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.reviews",
     "apps.wellness",
     "apps.notifications",
+    "apps.prayers",
     "apps.ai_assistant",
     "apps.dashboard",
 ]
@@ -252,6 +253,10 @@ CELERY_BEAT_SCHEDULE = {
     "expire-ai-actions": {
         "task": "apps.ai_assistant.tasks.expire_actions",
         "schedule": 3600.0,
+    },
+    "extend-prayers": {
+        "task": "apps.prayers.tasks.extend_prayers",
+        "schedule": 6 * 3600.0,
     },
     "telegram-daily-digests": {
         "task": "apps.notifications.tasks.send_daily_digests",

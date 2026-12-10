@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Check, Moon, Plus, Trash2, Users, Wallet } from 'lucide-react';
+import { BookOpen, Check, Moon, Plus, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -9,6 +9,10 @@ import {
   EXPENSE_CATEGORIES,
   lifeApi,
   lifeKey,
+  PRAYER_TIMES,
+  spiritApi,
+  spiritKey,
+  type PrayerSettings,
   type ExpenseCategory,
   type LifeData,
 } from '@/shared/api/life';
@@ -22,13 +26,13 @@ import {
 } from '@/shared/components/ui';
 import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
 import { usePrefs } from '@/shared/hooks/usePrefs';
-import { addDays, daysBetween, formatKey } from '@/shared/utils/datetime';
+import { addDays, daysBetween, formatKey, formatTime } from '@/shared/utils/datetime';
 
 import s from './life.module.css';
 
-const TABS = ['study', 'money', 'sleep', 'people'] as const;
+const TABS = ['study', 'money', 'sleep', 'people', 'spirit'] as const;
 type Tab = (typeof TABS)[number];
-const ICONS = { study: BookOpen, money: Wallet, sleep: Moon, people: Users };
+const ICONS = { study: BookOpen, money: Wallet, sleep: Moon, people: Users, spirit: Sparkles };
 const SLEEP = { 1: '😣', 2: '🙂', 3: '😊' } as const;
 
 /** Every write refreshes the whole life snapshot: it is one small request. */
@@ -76,6 +80,7 @@ export default function LifePage() {
           {tab === 'money' ? <Money data={life.data} /> : null}
           {tab === 'sleep' ? <Sleep data={life.data} /> : null}
           {tab === 'people' ? <People data={life.data} /> : null}
+          {tab === 'spirit' ? <Spirit /> : null}
         </>
       ) : null}
       <p className={styles.subtle}>{t('botHint')}</p>
@@ -585,5 +590,200 @@ function People({ data }: { data: LifeData }) {
         {add.error ? <Alert>{errorMessage(add.error)}</Alert> : null}
       </aside>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- spirit */
+
+function Spirit() {
+  const { t } = useTranslation('life');
+  const prefs = usePrefs();
+  const errorMessage = useErrorMessage();
+  const qc = useQueryClient();
+  const spirit = useQuery({ queryKey: spiritKey, queryFn: spiritApi.get });
+  const [pages, setPages] = useState('');
+  const quran = useMutation({
+    mutationFn: () => spiritApi.quran(Number(pages)),
+    onSuccess: () => setPages(''),
+    onSettled: () => qc.invalidateQueries({ queryKey: lifeKey }),
+  });
+  if (spirit.isPending) return <FullPageSpinner />;
+  if (spirit.error || !spirit.data) return <Alert>{errorMessage(spirit.error)}</Alert>;
+  const d = spirit.data;
+  const done = Number(d.quran?.done ?? 0);
+  const total = Number(d.quran?.total ?? 604);
+
+  return (
+    <div className={styles.split}>
+      <div className={styles.stack}>
+        <section className={styles.panel} aria-labelledby="times-title">
+          <div className={styles.panelHead}>
+            <h2 id="times-title">
+              <Moon size={16} /> {t('spirit.times', { city: d.settings.city })}
+            </h2>
+            {d.in_ramadan ? (
+              <span className={styles.chip} data-tone="accent">
+                🌙 {t('spirit.ramadan')}
+              </span>
+            ) : null}
+          </div>
+          <dl className={styles.stats}>
+            {PRAYER_TIMES.map((k) => (
+              <div className={styles.stat} key={k}>
+                <dt>{t(`spirit.prayer.${k}`)}</dt>
+                <dd>{formatTime(new Date(d.times[k]), prefs)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section className={styles.panel} aria-labelledby="quran-title">
+          <h2 id="quran-title">📗 {t('spirit.quran')}</h2>
+          <p className={styles.muted}>
+            {t('spirit.quranProgress', { done: Math.round(done), total: Math.round(total) })}
+          </p>
+          <div
+            className={styles.bar}
+            role="meter"
+            aria-label={t('spirit.quran')}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done}
+          >
+            <i style={{ width: `${(100 * done) / total}%` }} />
+          </div>
+          <form
+            className={styles.row}
+            onSubmit={(e) => {
+              e.preventDefault();
+              quran.mutate();
+            }}
+          >
+            <div className={styles.grow}>
+              <TextField
+                label={t('spirit.pages')}
+                type="number"
+                min={1}
+                max={604}
+                value={pages}
+                onChange={(e) => setPages(e.target.value)}
+              />
+            </div>
+            <Button type="submit" loading={quran.isPending} disabled={!Number(pages)}>
+              {t('spirit.addPages')}
+            </Button>
+          </form>
+          {quran.error ? <Alert>{errorMessage(quran.error)}</Alert> : null}
+        </section>
+      </div>
+      <PrayerSettingsForm key={JSON.stringify(d.settings)} settings={d.settings} />
+    </div>
+  );
+}
+
+function PrayerSettingsForm({ settings }: { settings: PrayerSettings }) {
+  const { t } = useTranslation('life');
+  const errorMessage = useErrorMessage();
+  const qc = useQueryClient();
+  const [f, setF] = useState(settings);
+  const set = <K extends keyof PrayerSettings>(k: K, v: PrayerSettings[K]) =>
+    setF((x) => ({ ...x, [k]: v }));
+  const save = useMutation({
+    mutationFn: () => spiritApi.save({ ...f, juma_start: f.juma_start.slice(0, 5) }),
+    onSuccess: (data) => qc.setQueryData(spiritKey, data),
+  });
+  const check = (k: 'enabled' | 'juma' | 'azkar', label: string) => (
+    <label className={styles.toggle}>
+      <input type="checkbox" checked={f[k]} onChange={(e) => set(k, e.target.checked)} />
+      {label}
+    </label>
+  );
+
+  return (
+    <aside className={styles.panel} aria-labelledby="prayer-settings">
+      <h2 id="prayer-settings">{t('spirit.settings')}</h2>
+      <form
+        className={styles.stack}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        {check('enabled', t('spirit.enabled'))}
+        <TextField
+          label={t('spirit.city')}
+          value={f.city}
+          maxLength={80}
+          onChange={(e) => set('city', e.target.value)}
+        />
+        <div className={styles.formGrid}>
+          <TextField
+            label={t('spirit.lat')}
+            type="number"
+            step="0.0001"
+            min={-66}
+            max={66}
+            value={f.latitude}
+            onChange={(e) => set('latitude', Number(e.target.value))}
+          />
+          <TextField
+            label={t('spirit.lng')}
+            type="number"
+            step="0.0001"
+            min={-180}
+            max={180}
+            value={f.longitude}
+            onChange={(e) => set('longitude', Number(e.target.value))}
+          />
+        </div>
+        <SelectField
+          label={t('spirit.asr')}
+          value={String(f.asr_factor)}
+          options={[
+            { value: '2', label: t('spirit.hanafi') },
+            { value: '1', label: t('spirit.shafii') },
+          ]}
+          onChange={(e) => set('asr_factor', Number(e.target.value) as 1 | 2)}
+        />
+        {check('juma', t('spirit.juma'))}
+        {f.juma ? (
+          <TextField
+            label={t('spirit.jumaStart')}
+            type="time"
+            value={f.juma_start.slice(0, 5)}
+            onChange={(e) => set('juma_start', e.target.value)}
+          />
+        ) : null}
+        {check('azkar', t('spirit.azkar'))}
+        <TextField
+          label={t('spirit.reminder')}
+          type="number"
+          min={0}
+          max={120}
+          value={f.reminder_minutes}
+          onChange={(e) => set('reminder_minutes', Number(e.target.value))}
+        />
+        <div className={styles.formGrid}>
+          <TextField
+            label={t('spirit.ramadanStart')}
+            type="date"
+            value={f.ramadan_start ?? ''}
+            onChange={(e) => set('ramadan_start', e.target.value || null)}
+          />
+          <TextField
+            label={t('spirit.ramadanEnd')}
+            type="date"
+            value={f.ramadan_end ?? ''}
+            min={f.ramadan_start ?? undefined}
+            onChange={(e) => set('ramadan_end', e.target.value || null)}
+          />
+        </div>
+        <Button type="submit" loading={save.isPending}>
+          {t('spirit.save')}
+        </Button>
+      </form>
+      <p className={styles.subtle}>{t('spirit.replanHint')}</p>
+      {save.isSuccess ? <p className={styles.subtle}>{t('spirit.saved')}</p> : null}
+      {save.error ? <Alert>{errorMessage(save.error)}</Alert> : null}
+    </aside>
   );
 }

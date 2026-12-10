@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from apps.life import services
 from apps.life.models import Contact, Exam, Expense, ExpenseCategory, SleepRating
+from apps.prayers.models import PrayerSettings
 from common.exceptions import NotFoundError
 from common.idempotency import idempotent
 
@@ -217,3 +218,86 @@ class ContactTouchView(APIView):
     def post(self, request: Request, pk: str) -> Response:
         c = services.contact_touched(request.user, _get(Contact, request.user, pk))
         return Response(ContactSerializer(c).data)
+
+
+# ---------------------------------------------------------------- spiritual
+
+
+class PrayerSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PrayerSettings
+        fields = [
+            "enabled",
+            "city",
+            "latitude",
+            "longitude",
+            "asr_factor",
+            "juma",
+            "juma_start",
+            "reminder_minutes",
+            "azkar",
+            "ramadan_start",
+            "ramadan_end",
+        ]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        start = attrs.get("ramadan_start", getattr(self.instance, "ramadan_start", None))
+        end = attrs.get("ramadan_end", getattr(self.instance, "ramadan_end", None))
+        if bool(start) != bool(end) or (start and end and end < start):
+            raise serializers.ValidationError({"ramadan_end": ["Set both days, the end after the start."]})
+        return attrs
+
+
+class QuranWrite(serializers.Serializer):
+    pages = serializers.IntegerField(min_value=1, max_value=604)
+
+
+def _spirit(user) -> dict[str, Any]:
+    from apps.prayers.calc import prayer_times
+
+    s, _ = PrayerSettings.objects.get_or_create(user=user)
+    day = services.today(user)
+    t = prayer_times(
+        day,
+        lat=s.latitude,
+        lng=s.longitude,
+        tz=user.profile.timezone,
+        fajr_angle=s.fajr_angle,
+        isha_angle=s.isha_angle,
+        asr_factor=s.asr_factor,
+    )
+    goal = services.quran_goal(user, create=False)
+    return {
+        "settings": PrayerSettingsSerializer(s).data,
+        "times": {k: getattr(t, k) for k in ("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")},
+        "in_ramadan": s.in_ramadan(day),
+        "quran": (
+            {"goal_id": goal.id, "done": goal.current_value or 0, "total": goal.target_value}
+            if goal
+            else None
+        ),
+    }
+
+
+class SpiritView(APIView):
+    @extend_schema(responses={200: dict})
+    def get(self, request: Request) -> Response:
+        return Response(_spirit(request.user))
+
+    @extend_schema(request=PrayerSettingsSerializer, responses={200: dict})
+    def patch(self, request: Request) -> Response:
+        from apps.prayers.services import replan_prayers
+
+        s, _ = PrayerSettings.objects.get_or_create(user=request.user)
+        ser = PrayerSettingsSerializer(s, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        replan_prayers(request.user)
+        return Response(_spirit(request.user))
+
+
+class QuranView(APIView):
+    @extend_schema(request=QuranWrite, responses={200: dict})
+    def post(self, request: Request) -> Response:
+        services.quran_add(request.user, _input(QuranWrite, request)["pages"])
+        return Response(_spirit(request.user)["quran"])

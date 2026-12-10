@@ -5,7 +5,8 @@
     "study": "Study",
     "money": "Money",
     "sleep": "Sleep",
-    "people": "People"
+    "people": "People",
+    "spirit": "Spiritual"
   },
   "delete": "Delete",
   "botHint": "You can also log all of this from the bot.",
@@ -81,5 +82,38 @@
     "birthdayToday": "🎂 birthday today",
     "birthdayTomorrow": "🎂 birthday tomorrow",
     "silent": "no contact for {{count}} d"
+  },
+  "spirit": {
+    "times": "Prayers today · {{city}}",
+    "ramadan": "Ramadan",
+    "quran": "Quran khatm",
+    "quranProgress": "{{done}} of {{total}} pages read",
+    "pages": "Pages read",
+    "addPages": "Log",
+    "settings": "Prayer settings",
+    "enabled": "Put prayers into the schedule",
+    "city": "City",
+    "lat": "Latitude",
+    "lng": "Longitude",
+    "asr": "Asr time",
+    "hanafi": "Hanafi (shadow ×2)",
+    "shafii": "Shafi'i (shadow ×1)",
+    "juma": "Jumu'ah on Fridays",
+    "jumaStart": "Jumu'ah start",
+    "azkar": "Morning and evening azkar",
+    "reminder": "Remind, minutes before",
+    "ramadanStart": "First day of Ramadan",
+    "ramadanEnd": "Last day of Ramadan",
+    "save": "Save",
+    "replanHint": "Saving re-plans prayers, azkar, suhoor, iftar and tarawih from tomorrow on. Today stays as is.",
+    "saved": "Saved, the schedule is re-planned.",
+    "prayer": {
+      "fajr": "Fajr",
+      "sunrise": "Sunrise",
+      "dhuhr": "Dhuhr",
+      "asr": "Asr",
+      "maghrib": "Maghrib",
+      "isha": "Isha"
+    }
   }
 }

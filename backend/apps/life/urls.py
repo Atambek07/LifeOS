@@ -13,4 +13,6 @@ urlpatterns = [
     path("life/contacts/", views.ContactListView.as_view(), name="life-contacts"),
     path("life/contacts/<uuid:pk>/", views.ContactDetailView.as_view(), name="life-contact"),
     path("life/contacts/<uuid:pk>/touch/", views.ContactTouchView.as_view(), name="life-contact-touch"),
+    path("life/spirit/", views.SpiritView.as_view(), name="life-spirit"),
+    path("life/quran/", views.QuranView.as_view(), name="life-quran"),
 ]

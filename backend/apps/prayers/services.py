@@ -205,6 +205,28 @@ def ensure_prayers(user: User, days: int = HORIZON_DAYS, start: date | None = No
     return filled
 
 
+PLANNED_TITLES = ("Намаз", "Жума", "Азкары", "Сухур", "Ифтар", "Таравих")
+
+
+@transaction.atomic
+def replan_prayers(user: User) -> int:
+    """After a settings change: drop planned prayer events from tomorrow on and plan them again.
+
+    Today is kept so its done-marks survive; manual edits of future days are lost, which
+    is what a new city or a new Ramadan period asks for anyway.
+    """
+    from apps.schedule.models import Event
+    from apps.schedule.services import event_delete
+
+    tz = ZoneInfo(user.profile.timezone)
+    tomorrow = datetime.now(tz).date() + timedelta(days=1)
+    future = Event.objects.filter(user=user, deleted_at__isnull=True, start_at__gte=start_of(tomorrow, tz))
+    for e in future:
+        if e.title.startswith(PLANNED_TITLES):
+            event_delete(user=user, event=e)
+    return ensure_prayers(user, days=HORIZON_DAYS - 1, start=tomorrow)
+
+
 def ensure_all() -> int:
     return sum(
         ensure_prayers(s.user)

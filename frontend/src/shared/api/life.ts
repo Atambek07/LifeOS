@@ -79,3 +79,34 @@ export const lifeApi = {
   touchContact: (id: string) => api.post<Contact>(`/life/contacts/${id}/touch/`),
   removeContact: (id: string) => api.delete(`/life/contacts/${id}/`),
 };
+
+export interface PrayerSettings {
+  enabled: boolean;
+  city: string;
+  latitude: number;
+  longitude: number;
+  asr_factor: 1 | 2;
+  juma: boolean;
+  juma_start: string;
+  reminder_minutes: number;
+  azkar: boolean;
+  ramadan_start: string | null;
+  ramadan_end: string | null;
+}
+
+export const PRAYER_TIMES = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
+
+export interface SpiritData {
+  settings: PrayerSettings;
+  times: Record<(typeof PRAYER_TIMES)[number], string>;
+  in_ramadan: boolean;
+  quran: { goal_id: string; done: string; total: string } | null;
+}
+
+export const spiritKey = ['life', 'spirit'] as const;
+
+export const spiritApi = {
+  get: () => api.get<SpiritData>('/life/spirit/'),
+  save: (input: Partial<PrayerSettings>) => api.patch<SpiritData>('/life/spirit/', input),
+  quran: (pages: number) => api.post<SpiritData['quran']>('/life/quran/', { pages }),
+};

@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001  (Russian event titles)
 from datetime import timedelta
 
 import pytest
@@ -117,3 +118,23 @@ def test_due_is_a_code(api_client, user):
 
     Contact.objects.filter(name="Друг").update(last_contact=life.today(user) - timedelta(days=5))
     assert api_client.get(URL).json()["contacts"][0]["due"] == {"kind": "silent", "days": 5}
+
+
+def test_spirit_settings_replan_and_quran(api_client, user):
+    res = api_client.get(f"{URL}spirit/").json()
+    assert set(res["times"]) == {"fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"}
+    assert res["quran"] is None
+
+    start = (life.today(user) + timedelta(days=2)).isoformat()
+    end = (life.today(user) + timedelta(days=5)).isoformat()
+    res = api_client.patch(f"{URL}spirit/", {"ramadan_start": start, "ramadan_end": end}, format="json")
+    assert res.status_code == 200, res.json()
+    live = Event.objects.filter(user=user, deleted_at__isnull=True)
+    assert live.filter(title="Сухур").exists() and live.filter(title="Таравих").exists()
+    assert live.filter(title="Сухур").count() == 4  # replanning does not duplicate
+
+    bad = api_client.patch(f"{URL}spirit/", {"ramadan_start": end, "ramadan_end": start}, format="json")
+    assert bad.status_code == 400
+
+    q = api_client.post(f"{URL}quran/", {"pages": 5}, format="json").json()
+    assert float(q["done"]) == 5 and float(q["total"]) == 604

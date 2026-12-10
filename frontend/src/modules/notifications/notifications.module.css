@@ -33,9 +33,7 @@
   box-shadow: 0 0 0 2px var(--color-bg);
 }
 .panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+  position: fixed;
   z-index: 60;
   width: min(340px, calc(100vw - 32px));
   max-height: 420px;
@@ -44,10 +42,6 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-lg);
-}
-.panel[data-align='right'] {
-  left: auto;
-  right: 0;
 }
 .head {
   position: sticky;

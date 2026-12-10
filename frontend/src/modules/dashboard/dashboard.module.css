@@ -17,9 +17,8 @@
   gap: var(--space-6) var(--space-8);
   padding: clamp(24px, 4vw, 44px);
   border-radius: var(--radius-xl);
-  background: linear-gradient(150deg, #17133f 0%, #2a1f72 50%, #4c1d95 100%);
+  background: var(--gradient-panel);
   color: #fff;
-  box-shadow: var(--shadow-lg);
 }
 .hero > :not(:first-child) {
   position: relative;
@@ -37,8 +36,9 @@
   gap: var(--space-2);
   flex-wrap: wrap;
   font-size: 14px;
-  font-weight: 550;
-  color: rgb(255 255 255 / 75%);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 72%);
 }
 .dot {
   width: 4px;
@@ -55,12 +55,6 @@
   max-width: 46ch;
   font-size: 16px;
 }
-.heroMeta > span {
-  background: rgb(255 255 255 / 10%);
-  color: #fff;
-  border-color: rgb(255 255 255 / 18%);
-  backdrop-filter: blur(6px);
-}
 
 .dayCard {
   grid-area: day;
@@ -71,9 +65,8 @@
   gap: var(--space-4);
   padding: var(--space-5) var(--space-6);
   border-radius: var(--radius-xl);
-  background: rgb(255 255 255 / 7%);
-  border: 1px solid rgb(255 255 255 / 14%);
-  backdrop-filter: blur(14px);
+  background: rgb(255 255 255 / 5%);
+  border: 1px solid rgb(255 255 255 / 10%);
 }
 .ringValue {
   display: flex;
@@ -86,13 +79,12 @@
   font-family: var(--font-display);
   font-size: 38px;
   font-weight: 500;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 .ringValue > span {
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 500;
   color: rgb(255 255 255 / 65%);
 }
 .dayMeta {
@@ -103,12 +95,12 @@
   text-align: center;
 }
 .dayStatus {
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
 }
 .dayWindow {
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 12px;
   color: rgb(255 255 255 / 60%);
   font-variant-numeric: tabular-nums;
 }
@@ -126,7 +118,8 @@
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: rgb(255 255 255 / 80%);
 }
 
@@ -181,31 +174,6 @@
   box-shadow: var(--shadow-sm);
   color: var(--color-text);
   font-weight: 400;
-  transition:
-    transform 260ms var(--ease),
-    box-shadow 260ms var(--ease),
-    border-color 260ms var(--ease);
-}
-.widget:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
-}
-/* Spotlight that follows the pointer (--x/--y set in JS). */
-.widgetGlow {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0;
-  background: radial-gradient(
-    380px circle at var(--x, 50%) var(--y, 50%),
-    color-mix(in srgb, var(--color-primary) 14%, transparent),
-    transparent 60%
-  );
-  transition: opacity 260ms var(--ease);
-}
-.widget:hover .widgetGlow {
-  opacity: 1;
 }
 .widgetHead {
   display: flex;
@@ -223,8 +191,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--color-primary);
 }
 .widgetLink svg {
@@ -274,7 +242,7 @@
   margin: 0;
 }
 .inlineCta {
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
 }
 .agenda {
@@ -301,16 +269,15 @@
   background: color-mix(in srgb, var(--c) 10%, transparent);
 }
 .agenda time {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .agenda i {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--c);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent);
 }
 .agenda span {
   display: flex;
@@ -318,23 +285,20 @@
   min-width: 0;
 }
 .agenda strong {
-  font-weight: 600;
+  font-weight: 500;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .agenda small {
   color: var(--color-text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .agenda em {
   font-style: normal;
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  background: var(--c);
-  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-danger);
 }
 .taskList {
   list-style: none;
@@ -348,20 +312,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 .bigNumber {
   margin: 0;
   font-family: var(--font-display);
   font-size: 32px;
   font-weight: 500;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 .split {
   height: 8px;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, #22c55e 30%, var(--color-surface-2));
+  background: color-mix(in srgb, var(--color-success) 30%, var(--color-surface-2));
   overflow: hidden;
 }
 .split i {
@@ -382,9 +347,9 @@
 .slots li {
   padding: 3px 10px;
   border-radius: var(--radius-full);
-  border: 1px dashed color-mix(in srgb, #22c55e 55%, var(--color-border));
-  font-size: 12.5px;
-  font-weight: 600;
+  border: 1px dashed color-mix(in srgb, var(--color-success) 55%, var(--color-border));
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .stats {
@@ -395,7 +360,7 @@
 }
 .stats dt {
   color: var(--color-text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .stats dd {
   margin: 4px 0 0;
@@ -424,7 +389,7 @@
   align-items: center;
 }
 .goalList a {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text);
   overflow: hidden;
   white-space: nowrap;
@@ -438,7 +403,7 @@
   grid-column: 2;
   grid-row: 1;
   color: var(--color-text-muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 @media (max-width: 1023px) {
@@ -492,7 +457,6 @@
     font-size: 30px;
   }
   .ringValue > span {
-    font-size: 9.5px;
-    letter-spacing: 0.04em;
+    font-size: 11px;
   }
 }

@@ -1,5 +1,5 @@
 import { animate, motion, useInView, useReducedMotion } from 'motion/react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { EASE } from './motion-utils';
 import styles from './motion.module.css';
@@ -94,33 +94,6 @@ export function ProgressBar({ value }: { value: number }) {
         transition={{ duration: 1.2, ease: EASE, delay: 0.3 }}
       />
     </div>
-  );
-}
-
-/** Splits text into words that rise in one after another. Keeps plain text for a11y/tests. */
-export function RevealText({ text, delay = 0 }: { text: string; delay?: number }) {
-  const reduce = useReducedMotion();
-  if (reduce) return <>{text}</>;
-  const words = text.split(' ');
-  return (
-    <span className={styles.reveal}>
-      {words.map((word, i) => (
-        // The space sits outside the inline-block mask, otherwise it would collapse.
-        <Fragment key={`${word}-${i}`}>
-          <span className={styles.revealMask}>
-            <motion.span
-              className={styles.revealWord}
-              initial={{ y: '110%' }}
-              animate={{ y: '0%' }}
-              transition={{ duration: 0.7, ease: EASE, delay: delay + i * 0.06 }}
-            >
-              {word}
-            </motion.span>
-          </span>
-          {i < words.length - 1 ? ' ' : null}
-        </Fragment>
-      ))}
-    </span>
   );
 }
 

@@ -22,7 +22,7 @@ import { TaskRow } from '@/modules/tasks/TaskRow';
 import { dashboardApi, keys } from '@/shared/api/planning';
 import type { DashboardData } from '@/shared/api/types';
 import { CountUp } from '@/shared/components/motion';
-import { riseChild, spotlight, staggerParent } from '@/shared/components/motion-utils';
+import { riseChild, staggerParent } from '@/shared/components/motion-utils';
 import { Badge, IconTile } from '@/shared/components/ui';
 import { useNow, usePrefs } from '@/shared/hooks/usePrefs';
 import { formatTime } from '@/shared/utils/datetime';
@@ -50,8 +50,7 @@ function Widget({
 }) {
   return (
     <motion.div variants={riseChild} className={wide ? styles.wide : undefined}>
-      <section className={styles.widget} onPointerMove={spotlight}>
-        <span className={styles.widgetGlow} aria-hidden="true" />
+      <section className={styles.widget}>
         <div className={styles.widgetHead}>
           <span className={styles.widgetTitle}>
             <IconTile size={36}>

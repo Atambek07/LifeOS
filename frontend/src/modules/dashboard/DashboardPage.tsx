@@ -1,9 +1,7 @@
-import { MapPin } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 
-import { CountUp, ProgressBar, ProgressRing, RevealText } from '@/shared/components/motion';
-import { Badge } from '@/shared/components/ui';
+import { CountUp, ProgressBar, ProgressRing } from '@/shared/components/motion';
 import { useNow } from '@/shared/hooks/usePrefs';
 import { useAuthStore } from '@/shared/store/authStore';
 import {
@@ -57,44 +55,22 @@ export default function DashboardPage() {
   return (
     <div className={styles.page}>
       <section className={styles.hero}>
-        <div className={styles.heroText}>
-          <motion.p
-            className={styles.eyebrow}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <span>{capitalize(formatLongDate(now, prefs))}</span>
-            <span className={styles.dot} aria-hidden="true" />
-            <time dateTime={now.toISOString()}>{formatTime(now, prefs)}</time>
-          </motion.p>
-          <h1>
-            <RevealText text={t(`greeting.${part}`, { name: profile.display_name })} delay={0.1} />
-          </h1>
-          <motion.p
-            className={styles.lead}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-          >
-            {t(`lead.${part}`)}
-          </motion.p>
-          <motion.div
-            className={styles.heroMeta}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.65 }}
-          >
-            <Badge icon={<MapPin size={12} />}>{t('timezoneNote', { tz: profile.timezone })}</Badge>
-          </motion.div>
-        </div>
-
         <motion.div
-          className={styles.dayCard}
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.7, delay: 0.25, ease: [0.2, 0.7, 0.2, 1] }}
+          className={styles.heroText}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
         >
+          <p className={styles.eyebrow}>
+            <time dateTime={now.toISOString()}>{formatTime(now, prefs)}</time>
+            <span className={styles.dot} aria-hidden="true" />
+            <span>{profile.timezone}</span>
+          </p>
+          <h1>{capitalize(formatLongDate(now, prefs))}</h1>
+          <p className={styles.lead}>{t(`lead.${part}`)}</p>
+        </motion.div>
+
+        <div className={styles.dayCard}>
           <ProgressRing value={day.progress}>
             <div className={styles.ringValue}>
               <strong>
@@ -109,7 +85,7 @@ export default function DashboardPage() {
               {formatClock(start, profile.time_format)} – {formatClock(end, profile.time_format)}
             </span>
           </div>
-        </motion.div>
+        </div>
 
         <div className={styles.horizon}>
           <div>

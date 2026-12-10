@@ -32,20 +32,6 @@
   transform-origin: left center;
 }
 
-.reveal {
-  display: inline;
-}
-.revealMask {
-  display: inline-block;
-  overflow: hidden;
-  vertical-align: bottom;
-  padding-bottom: 0.08em;
-  margin-bottom: -0.08em;
-}
-.revealWord {
-  display: inline-block;
-}
-
 .confetti {
   position: absolute;
   left: 50%;

@@ -75,3 +75,22 @@
   color: var(--color-text-muted);
   font-size: 12px;
 }
+@media (max-width: 639px) {
+  /* the exam title takes a full row; the countdown and buttons go under it */
+  .examHead {
+    flex-wrap: wrap;
+  }
+  .examHead > :first-child {
+    flex-basis: 100%;
+  }
+  .examHead > span {
+    margin-right: auto;
+  }
+  .nights {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .nights span {
+    font-size: 10px;
+  }
+}

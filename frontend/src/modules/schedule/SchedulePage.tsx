@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Hourglass, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -29,24 +29,42 @@ const VIEWS = ['day', 'week', 'month', 'agenda'] as const;
 type View = (typeof VIEWS)[number];
 const AGENDA_DAYS = 14;
 
+/** Days a "week" shows: seven columns are unreadable on a phone, so it shows three there. */
+const PHONE_WEEK_DAYS = 3;
+const PHONE = '(max-width: 639px)';
+
+function useIsPhone(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(PHONE);
+    if (!mq) return;
+    const update = () => setPhone(mq.matches);
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return phone;
+}
+
 function rangeOf(
   view: View,
   date: string,
   weekStart: number,
+  phone: boolean,
 ): { from: string; to: string; days: string[] } {
   const span = (from: string, n: number) => {
     const days = Array.from({ length: n }, (_, i) => addDays(from, i));
     return { from, to: days[n - 1]!, days };
   };
   if (view === 'day') return span(date, 1);
+  if (view === 'week' && phone) return span(date, PHONE_WEEK_DAYS);
   if (view === 'week') return span(startOfWeek(date, weekStart), 7);
   if (view === 'month') return span(startOfWeek(startOfMonth(date), weekStart), 42);
   return span(date, AGENDA_DAYS);
 }
 
-function shift(view: View, date: string, dir: 1 | -1): string {
+function shift(view: View, date: string, dir: 1 | -1, phone: boolean): string {
   if (view === 'day') return addDays(date, dir);
-  if (view === 'week') return addDays(date, 7 * dir);
+  if (view === 'week') return addDays(date, (phone ? PHONE_WEEK_DAYS : 7) * dir);
   if (view === 'month') return addMonths(date, dir);
   return addDays(date, AGENDA_DAYS * dir);
 }
@@ -63,7 +81,8 @@ export default function SchedulePage() {
 
   const view = (rawView ?? 'week') as View;
   const date = search.get('date') ?? today;
-  const range = rangeOf(view, date, prefs.weekStart);
+  const phone = useIsPhone();
+  const range = rangeOf(view, date, prefs.weekStart, phone);
   const events = useQuery({
     queryKey: keys.eventRange(range.from, range.to),
     queryFn: () => scheduleApi.range(range.from, range.to),
@@ -116,13 +135,21 @@ export default function SchedulePage() {
 
       <div className={styles.toolbar}>
         <div className={styles.nav}>
-          <button type="button" onClick={() => go(shift(view, date, -1))} aria-label={t('prev')}>
+          <button
+            type="button"
+            onClick={() => go(shift(view, date, -1, phone))}
+            aria-label={t('prev')}
+          >
             <ChevronLeft size={18} />
           </button>
           <button type="button" className={styles.todayBtn} onClick={() => go(today)}>
             {t('today')}
           </button>
-          <button type="button" onClick={() => go(shift(view, date, 1))} aria-label={t('next')}>
+          <button
+            type="button"
+            onClick={() => go(shift(view, date, 1, phone))}
+            aria-label={t('next')}
+          >
             <ChevronRight size={18} />
           </button>
           <h2 className={styles.heading}>

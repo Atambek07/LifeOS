@@ -88,8 +88,18 @@ export function MonthGrid({
               );
             })}
             {items.length > MAX_CHIPS ? (
-              <button type="button" className={styles.more} onClick={() => onDay(day)}>
-                {t('more', { count: items.length - MAX_CHIPS })}
+              <button
+                type="button"
+                className={styles.more}
+                onClick={() => onDay(day)}
+                aria-label={t('more', { count: items.length - MAX_CHIPS })}
+              >
+                <span className={styles.moreLong}>
+                  {t('more', { count: items.length - MAX_CHIPS })}
+                </span>
+                <span className={styles.moreShort} aria-hidden="true">
+                  +{items.length - MAX_CHIPS}
+                </span>
               </button>
             ) : null}
           </div>

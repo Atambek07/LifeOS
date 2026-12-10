@@ -15,7 +15,7 @@ async function register(page: Page) {
   await page.getByLabel('Пароль').fill('E2e-Test-Passw0rd');
   await page.getByLabel('Часовой пояс').selectOption('Asia/Bishkek');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Insight');
+  await expect(page.getByText('Insight', { exact: true })).toBeVisible(); // name in the sidebar user card
 }
 
 test('assistant: consent, draft, edit, confirm, undo', async ({ page }) => {

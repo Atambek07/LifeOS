@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import re
 import urllib.error
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -48,6 +48,7 @@ COMMANDS = [
     {"command": "read", "description": "Прочитал страниц: /read 15"},
     {"command": "book", "description": "Новая книга: /book Название 120"},
     {"command": "status", "description": "Всё ли работает"},
+    {"command": "help", "description": "Все команды"},
 ]
 PRAYER_PREFIXES = ("Намаз", "Жума")
 STATUS_ICON = {"DONE": "✅", "MISSED": "❌", "CANCELLED": "🚫"}
@@ -55,6 +56,8 @@ WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 LANGS = {"ru": "Русский", "en": "English", "ky": "Кыргызча"}
 AWAIT_TTL = 600  # seconds the bot waits for a new display name
 NET_ERRORS = (telegram.TelegramError, urllib.error.URLError, TimeoutError)
+TEXT_LIMIT = 4000
+DIGEST_WINDOW = timedelta(minutes=15)  # a busy worker may run the minute task late
 
 
 # --- extensions ------------------------------------------------------------------------
@@ -117,14 +120,19 @@ def _prayer_name(title: str) -> str:
 
 
 def _send(chat_id: Any, text: str, markup: dict | None = None) -> None:
-    payload: dict[str, Any] = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    payload: dict[str, Any] = {"chat_id": chat_id, "text": _fit(text), "disable_web_page_preview": True}
     if markup:
         payload["reply_markup"] = markup
     telegram.call("sendMessage", payload, retries=1)
 
 
+def _fit(text: str) -> str:
+    """Telegram rejects messages over 4096 characters."""
+    return text if len(text) <= TEXT_LIMIT else text[: TEXT_LIMIT - 1] + "…"
+
+
 def _edit(chat_id: Any, message_id: int, text: str, markup: dict | None) -> None:
-    payload: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "text": text}
+    payload: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "text": _fit(text)}
     if markup:
         payload["reply_markup"] = markup
     try:
@@ -200,7 +208,8 @@ def view_prayers(profile) -> tuple[str, dict | None]:
 def view_week(profile) -> tuple[str, None]:
     today = _today(profile)
     monday = today - timedelta(days=today.weekday())
-    items = [e for e in _events(profile, monday, today) if _is_prayer(e.title)]
+    now = datetime.now(_tz(profile))
+    items = [e for e in _events(profile, monday, today) if _is_prayer(e.title) and e.start_at <= now]
     lines = ["📊 Неделя: намазы"]
     total = done = full_days = 0
     for i in range((today - monday).days + 1):
@@ -292,9 +301,11 @@ def _deadlines(profile) -> list[str]:
     horizon = datetime.combine(
         today + timedelta(days=DEADLINE_DAYS + 1), datetime.min.time(), tzinfo=_tz(profile)
     )
-    tasks = Task.objects.filter(
-        user=profile.user, deleted_at__isnull=True, status__in=OPEN_STATUSES, due_at__lt=horizon
-    ).order_by("due_at")[:8]
+    start = datetime.combine(today, datetime.min.time(), tzinfo=_tz(profile))
+    open_due = Task.objects.filter(user=profile.user, deleted_at__isnull=True, status__in=OPEN_STATUSES)
+    overdue = list(open_due.filter(due_at__lt=start).order_by("-due_at")[:3])  # the most recent ones
+    soon = list(open_due.filter(due_at__gte=start, due_at__lt=horizon).order_by("due_at")[:6])
+    tasks = [*overdue, *soon]
     out = []
     for t in tasks:
         days = (t.due_at.astimezone(_tz(profile)).date() - today).days
@@ -442,7 +453,6 @@ def send_digests(moment: datetime | None = None) -> int:
     sent = 0
     for profile in UserProfile.objects.select_related("user").exclude(telegram_chat_id=""):
         now = (moment or datetime.now(ZoneInfo("UTC"))).astimezone(_tz(profile))
-        hm = now.strftime("%H:%M")
         evening_at = (datetime.combine(now.date(), profile.day_end_time) - timedelta(minutes=30)).strftime(
             "%H:%M"
         )
@@ -457,21 +467,24 @@ def send_digests(moment: datetime | None = None) -> int:
                 _last_month,
             ),
         ):
-            # cache.add makes it once per day even if the minute task runs twice
-            if (
-                enabled
-                and hm == at
-                and cache.add(f"tg:digest:{kind}:{profile.pk}:{now.date()}", 1, 2 * 86400)
-            ):
+            done = f"tg:digest:{kind}:{profile.pk}:{now.date()}"
+            start = datetime.combine(now.date(), time.fromisoformat(at), tzinfo=now.tzinfo)
+            if not enabled or not (start <= now < start + DIGEST_WINDOW) or cache.get(done):
+                continue
+            if not cache.add(f"{done}:lock", 1, 120):  # another run is sending it right now
+                continue
+            try:
                 body, markup = view(profile)
-                try:
-                    _send(profile.telegram_chat_id, body, markup or MENU)
-                    sent += 1
-                    if kind == "review":  # the week's project comes right after the review
-                        focus_body, focus_markup = view_focus(profile)
-                        _send(profile.telegram_chat_id, focus_body, focus_markup or MENU)
-                except NET_ERRORS as e:
-                    log.warning("digest %s for %s failed: %s", kind, profile.pk, e)
+                _send(profile.telegram_chat_id, body, markup or MENU)
+                cache.set(done, 1, 2 * 86400)  # only after it went out: a failure is retried next minute
+                sent += 1
+                if kind == "review":  # the week's project comes right after the review
+                    focus_body, focus_markup = view_focus(profile)
+                    _send(profile.telegram_chat_id, focus_body, focus_markup or MENU)
+            except NET_ERRORS as e:
+                log.warning("digest %s for %s failed: %s", kind, profile.pk, e)
+            finally:
+                cache.delete(f"{done}:lock")
     return sent
 
 
@@ -575,8 +588,11 @@ def view_focus(profile) -> tuple[str, dict | None]:
     )
     if not projects:
         return "Проектов нет. Добавь цель в категории «Работа» в приложении.", None
-    current = _focus(profile)
-    head = f"🗂 Проект на неделю с {monday:%d.%m}" + (f"\nСейчас: {current.title}" if current else "")
+    from apps.goals.models import WeeklyFocus
+
+    chosen = WeeklyFocus.objects.filter(user=profile.user, week_start=monday).select_related("goal").first()
+    current = chosen.goal if chosen else None
+    head = f"🗂 Проект на неделю с {monday:%d.%m}" + (f"\nВыбран: {current.title}" if current else "")
     rows = [
         [
             {
@@ -595,7 +611,18 @@ def view_status() -> tuple[str, None]:
     return status_text(), None
 
 
+def view_help(profile) -> tuple[str, None]:
+    lines = ["ℹ️ Команды"] + [f"/{c['command']} — {c['description']}" for c in COMMANDS]
+    lines += [
+        "",
+        "Просто напиши: «сдать лабу в пятницу» — задача, «+ …» — задача проекта, «-300 такси» — трата,",
+        "«билеты ASD 5», «коран 5», «стр 15», «? вопрос» — ИИ, голосовое — как текст.",
+    ]
+    return "\n".join(lines), None
+
+
 VIEWS = {
+    "/help": view_help,
     NOW: view_now,
     "/now": view_now,
     "/focus": view_focus,
@@ -709,11 +736,20 @@ def handle_message(msg: dict) -> None:
             return
         _send(chat_id, f"Имя изменено: {profile.display_name}", MENU)
         return
+    from common.exceptions import LifeOSError
+
     for pattern, handler in MESSAGES:
         if m := pattern.fullmatch(text):
-            body, markup = handler(profile, m)
+            try:
+                body, markup = handler(profile, m)
+            except LifeOSError as e:
+                log.info("bot input rejected: %s", e)
+                body, markup = "Не получилось — проверь формат. Все команды: /help", None
             _send(chat_id, body, markup or MENU)
             return
+    if text.startswith("/"):
+        _send(chat_id, "Не знаю такую команду. Все команды: /help", MENU)
+        return
     if text.startswith("+") and text[1:].strip():
         from apps.goals.services import goal_link_task
 
@@ -860,6 +896,12 @@ def handle_callback(cb: dict) -> None:
                 answer = "Напомню через 10 минут"
                 after = (f"{msg.get('text', '')}\n⏰ Отложено на 10 минут", None)
         elif parts == ["pf", "unlink"]:
+            answer = "Точно отвязать?"
+            after = (
+                "🔕 Отвязать Telegram? Напоминания перестанут приходить.",
+                {"inline_keyboard": [[{"text": "Да, отвязать", "callback_data": "pf:unlink:yes"}]]},
+            )
+        elif parts == ["pf", "unlink", "yes"]:
             profile_update(user=profile.user, data={"telegram_chat_id": ""})
             answer = "Telegram отвязан"
             after = ("🔕 Telegram отвязан. Напоминаний больше не будет. /start — снова узнать chat ID.", None)
@@ -868,7 +910,10 @@ def handle_callback(cb: dict) -> None:
         answer, after = CALLBACKS[parts[0]](profile, parts, msg)
 
     # answer first: it stops the button spinner; the change is already saved either way
-    telegram.call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": answer}, retries=1)
+    try:
+        telegram.call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": answer}, retries=1)
+    except NET_ERRORS as e:  # "query is too old" on a slow link: still redraw the message below
+        log.warning("answerCallbackQuery failed: %s", e)
     if after is not None and msg.get("message_id"):
         _edit(chat_id, msg["message_id"], after[0], after[1])
 

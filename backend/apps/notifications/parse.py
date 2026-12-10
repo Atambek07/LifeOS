@@ -26,8 +26,11 @@ _DAY = re.compile(
     r"\b(?:до\s+|к\s+|в\s+|во\s+)?(" + "|".join(sorted(RELATIVE, key=len, reverse=True)) + r")\b", re.I
 )
 _WEEKDAY = re.compile(r"\b(?:до\s+|к\s+|в\s+|во\s+)?(" + "|".join(WEEKDAYS) + r")\b", re.I)
-_DATE = re.compile(r"\b(?:до\s+|к\s+)?(\d{1,2})\.(\d{1,2})\b")
-_TIME = re.compile(r"\b(?:в|к|до)\s+(\d{1,2})(?::(\d{2}))?\b(?!\.)")
+# "глава 2.3" is not a date: a bare D.M needs "до", "к", "на" or "в" in front
+_DATE = re.compile(r"\b(?:до|к|на|в)\s+(\d{1,2})\.(\d{1,2})\b")
+# "в 5 магазинах" is not a time: H alone must end the text or be followed by an hour word
+_HOUR_WORDS = r"(?:ч|час|часа|часов|утра|вечера|дня)"
+_TIME = re.compile(r"\b(?:в|к|до)\s+(\d{1,2})(?::(\d{2})|(?=\s*" + _HOUR_WORDS + r"?\s*$))", re.I)
 
 
 def parse_due(text: str, today: date) -> tuple[str, date | None, time | None]:
@@ -53,6 +56,7 @@ def parse_due(text: str, today: date) -> tuple[str, date | None, time | None]:
     if (m := _TIME.search(title)) and int(m.group(1)) < 24 and int(m.group(2) or 0) < 60:
         at = time(int(m.group(1)), int(m.group(2) or 0))
         title = title[: m.start()] + title[m.end() :]
+        title = re.sub(r"\s*\b" + _HOUR_WORDS + r"\s*$", "", title, flags=re.I)
         day = day or today
 
     title = re.sub(r"\s{2,}", " ", title).strip(" ,.-")

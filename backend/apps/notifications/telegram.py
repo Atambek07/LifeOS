@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -109,8 +110,14 @@ def call(method: str, payload: dict, timeout: float = TIMEOUT_S, retries: int = 
         with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310 (fixed https URL)
             data = json.loads(res.read() or b"{}")
     except urllib.error.HTTPError as e:
-        # 4xx (wrong chat id, bot blocked) will not fix itself: report, don't retry
         detail = e.read()[:300].decode(errors="replace")
+        if e.code >= 500 or e.code == 429:  # Telegram's side or flood control: worth another try
+            if e.code == 429:
+                time.sleep(min(5, int(e.headers.get("Retry-After") or 1)))
+            if retries > 0:
+                return call(method, payload, timeout, retries - 1)
+            raise urllib.error.URLError(f"HTTP {e.code}: {detail}") from e
+        # other 4xx (wrong chat id, bot blocked) will not fix itself: report, don't retry
         raise TelegramError(f"HTTP {e.code}: {detail}") from e
     except (urllib.error.URLError, TimeoutError):
         if retries <= 0:

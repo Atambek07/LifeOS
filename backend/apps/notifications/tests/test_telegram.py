@@ -162,8 +162,9 @@ def test_prayers_view_and_toggle(linked, calls):
 
 @pytest.mark.django_db
 def test_week_counts_prayers(linked):
-    today_event(linked, "Намаз · Фаджр", 7, status="DONE")
-    today_event(linked, "Намаз · Зухр", 13, status="MISSED")
+    today_event(linked, "Намаз · Фаджр", 0, status="DONE")  # 00:00: already started
+    today_event(linked, "Намаз · Зухр", 0, status="MISSED")
+    today_event(linked, "Намаз · Иша", 23, status="PLANNED")  # later today: not counted yet
     text, _ = bot.view_week(linked.profile)
     assert "Итого 1/2 (50%)" in text
 
@@ -188,6 +189,9 @@ def test_profile_name_language_unlink(linked, calls):
     linked.profile.refresh_from_db()
     assert linked.profile.language == "en"
     bot.handle_update(press("pf:unlink"))
+    linked.profile.refresh_from_db()
+    assert linked.profile.telegram_chat_id == CHAT  # asks first
+    bot.handle_update(press("pf:unlink:yes"))
     linked.profile.refresh_from_db()
     assert linked.profile.telegram_chat_id == ""
 
@@ -572,3 +576,57 @@ def test_morning_has_phrase_and_month_summary_counts(linked):
     today = bot._today(linked.profile)
     month_text, _ = growth.view_month(linked.profile, today.replace(day=1))
     assert "🕌 Намазы: 1/1 (100%)" in month_text
+
+
+@pytest.mark.parametrize(
+    ("text", "title", "day", "at"),
+    [
+        ("прочитать главу 2.3", "прочитать главу 2.3", None, None),
+        ("купить в 5 магазинах", "купить в 5 магазинах", None, None),
+        ("тренировка в 7 утра", "тренировка", 11, "07:00"),
+    ],
+)
+def test_parse_due_false_positives(text, title, day, at):
+    from datetime import date
+
+    from apps.notifications.parse import parse_due
+
+    got_title, got_day, got_at = parse_due(text, date(2026, 12, 11))
+    assert got_title == title
+    assert (got_day.day if got_day else None) == day
+    assert (got_at.strftime("%H:%M") if got_at else None) == at
+
+
+@pytest.mark.django_db
+def test_unknown_command_is_not_a_task(linked, calls):
+    from apps.tasks.models import Task
+
+    bot.handle_update(msg("/help"))
+    assert "/exams" in calls[-1][1]["text"]
+    bot.handle_update(msg("/nonsense"))
+    assert "Не знаю такую команду" in calls[-1][1]["text"]
+    assert not Task.objects.filter(user=linked).exists()
+
+
+@pytest.mark.django_db
+def test_digest_retried_within_window_after_failure(linked, monkeypatch):
+    from datetime import datetime as dt
+    from datetime import time as tm
+    from zoneinfo import ZoneInfo
+
+    from django.core.cache import cache
+
+    cache.clear()
+    tz = ZoneInfo("Asia/Bishkek")
+    at = dt.combine(dt.now(tz).date(), tm(7, 3), tzinfo=tz)  # 3 minutes late
+    attempts = []
+
+    def flaky(chat_id, text, markup=None):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise telegram.TelegramError("boom")
+
+    monkeypatch.setattr(bot, "_send", flaky)
+    assert bot.send_digests(at) == 0
+    assert bot.send_digests(at + timedelta(minutes=1)) == 1
+    assert bot.send_digests(at + timedelta(minutes=2)) == 0

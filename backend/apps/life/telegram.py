@@ -49,7 +49,12 @@ def _date(text: str, today: date) -> date | None:
         d = date(year, int(m.group(2)), int(m.group(1)))
     except ValueError:
         return None
-    return d if m.group(3) or d >= today else d.replace(year=d.year + 1)
+    if m.group(3) or d >= today:
+        return d
+    try:
+        return d.replace(year=d.year + 1)
+    except ValueError:  # 29.02 next year does not exist
+        return None
 
 
 # --- study ------------------------------------------------------------------------------
@@ -412,7 +417,7 @@ def on_ask(profile, m) -> tuple[str, None]:
 bot.MESSAGES += [
     (re.compile(r"/exam(?:@\S+)?\s+(.+)", re.I), on_exam),
     (re.compile(r"(?:билеты?|бил)\s+(.+?)\s+\+?(\d{1,3})", re.I), on_tickets),
-    (re.compile(r"[-−]\s*(\d[\d ]*(?:[.,]\d{1,2})?)\s*(.*)"), on_expense),
+    (re.compile(r"[-−]\s*(\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(.*)", re.S), on_expense),
     (re.compile(r"/limit(?:@\S+)?\s+(\d{1,9})", re.I), on_limit),
     (re.compile(r"(?:коран|/quran(?:@\S+)?)(?:\s+(\d{1,3}))?", re.I), on_quran),
     (re.compile(r"/ramadan(?:@\S+)?\s+(\S+)\s+(\S+)", re.I), on_ramadan),

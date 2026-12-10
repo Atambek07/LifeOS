@@ -16,12 +16,12 @@ test('register, survive reload, switch language, sign out', async ({ page }) => 
   await page.getByLabel('Часовой пояс').selectOption('Asia/Bishkek');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E');
-  await expect(page.getByText('Часовой пояс: Asia/Bishkek')).toBeVisible();
+  await expect(page.getByText('E2E', { exact: true })).toBeVisible(); // name in the sidebar user card
+  await expect(page.getByText(/Asia\/Bishkek/)).toBeVisible();
 
   // NFR-010: the in-memory access token is restored from the HttpOnly refresh cookie.
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E');
+  await expect(page.getByText('E2E', { exact: true })).toBeVisible(); // name in the sidebar user card
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   expect(await page.evaluate(() => document.cookie)).not.toContain('lifeos_refresh');
 

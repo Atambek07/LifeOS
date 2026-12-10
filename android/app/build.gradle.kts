@@ -40,6 +40,11 @@ android {
         }
     }
 
+    // The app is one Java file with no libraries; release lint would only download its toolchain.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

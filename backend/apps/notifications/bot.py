@@ -184,6 +184,7 @@ def view_week(profile) -> tuple[str, None]:
     if total == 0:
         return "На этой неделе намазов в расписании нет.", None
     lines.append(f"Итого {done}/{total} ({round(done * 100 / total)}%), полных дней: {full_days}")
+    lines += streak_lines(profile)
     return "\n".join(lines), None
 
 
@@ -259,33 +260,87 @@ def view_morning(profile) -> tuple[str, None]:
     return "\n".join(lines), None
 
 
+# Tracked kinds of blocks, found by title as the schedule names them.
+KINDS = [
+    ("🕌", "Намазы", ("Намаз", "Жума")),
+    ("🗣", "English", ("English",)),
+    ("💻", "Проекты", ("Проекты",)),
+    ("📚", "Домашка", ("Домашка",)),
+    ("🚶", "Прогулки", ("Прогулка", "Утренняя прогулка", "Вечерняя прогулка", "Выход")),
+    ("📖", "Чтение", ("Чтение",)),
+    ("🎸", "Гитара", ("Гитара",)),
+]
+STREAK_DAYS = 90  # how far back streaks and records look
+
+
+def kind_of(title: str) -> int | None:
+    return next((i for i, (_, _, prefixes) in enumerate(KINDS) if title.startswith(prefixes)), None)
+
+
+def _ref(e) -> str:
+    """Callback reference that toggles an event or a series occurrence."""
+    return f"ne:{e.id}" if e.id else f"nq:{e.occurrence_key}"
+
+
+def streaks(profile) -> list[tuple[int, int, int]]:
+    """(kind, current, best) in days. A day counts when every block of that kind is done; days
+    without such blocks are skipped; today only adds once it is complete, it never breaks a run."""
+    today = _today(profile)
+    by_day: dict[int, dict[date, list[bool]]] = {}
+    for e in _events(profile, today - timedelta(days=STREAK_DAYS), today):
+        k = kind_of(e.title)
+        if k is not None and not e.all_day:
+            by_day.setdefault(k, {}).setdefault(e.start_at.astimezone(_tz(profile)).date(), []).append(
+                e.status == "DONE"
+            )
+    out = []
+    for k, days in sorted(by_day.items()):
+        best = run = 0
+        for d in sorted(days):
+            if all(days[d]):
+                run += 1
+                best = max(best, run)
+            elif d != today:
+                run = 0
+        out.append((k, run, best))  # run is the current streak: an unfinished today never reset it
+    return out
+
+
+def streak_lines(profile) -> list[str]:
+    lines = []
+    for k, current, best in streaks(profile):
+        icon, name, _ = KINDS[k]
+        fire = "🔥" if current >= 3 else ""
+        record = " — рекорд!" if current and current == best and current >= 2 else f" (рекорд {best})"
+        lines.append(f"{icon} {name}: {current} дн{fire}{record}")
+    return ["🔥 Серии:", *lines] if lines else []
+
+
 def view_evening(profile) -> tuple[str, dict | None]:
     from apps.tasks.models import Task
 
     day = _today(profile)
     now = datetime.now(_tz(profile))
-    prayers = [e for e in _events(profile, day, day) if _is_prayer(e.title) and e.id]
-    done = sum(e.status == "DONE" for e in prayers)
+    items = [e for e in _events(profile, day, day) if not e.all_day and kind_of(e.title) is not None]
+    prayers = [e for e in items if kind_of(e.title) == 0]
+    blocks = [e for e in items if kind_of(e.title) != 0]
     start = datetime.combine(day, datetime.min.time(), tzinfo=_tz(profile))
     finished = Task.objects.filter(user=profile.user, completed_at__gte=start).count()
     lines = [
         f"🌙 Итог дня {day:%d.%m}",
-        f"🕌 Намазы: {done}/{len(prayers)}",
+        f"🕌 Намазы: {sum(e.status == 'DONE' for e in prayers)}/{len(prayers)}",
+        f"🧩 Блоки: {sum(e.status == 'DONE' for e in blocks)}/{len(blocks)}",
         f"📥 Задач выполнено: {finished}",
+        *streak_lines(profile),
     ]
-    open_ones = [e for e in prayers if e.status == "PLANNED" and e.start_at <= now]
+    open_ones = [e for e in items if e.status == "PLANNED" and e.start_at <= now]
     markup = None
     if open_ones:
-        lines.append("Не отмечены — нажми, если прочитал:")
+        lines.append("Не отмечено — нажми, что сделал:")
         markup = {
             "inline_keyboard": [
-                [
-                    {
-                        "text": f"⬜ {_prayer_name(e.title)} · {_hm(e.start_at, profile)}",
-                        "callback_data": f"nz:{e.id}",
-                    }
-                ]
-                for e in open_ones
+                [{"text": f"⬜ {_hm(e.start_at, profile)} {e.title[:40]}", "callback_data": _ref(e)}]
+                for e in open_ones[:12]
             ]
         }
     if profile.telegram_morning:
@@ -385,6 +440,22 @@ def handle_message(msg: dict) -> None:
     _send(chat_id, f"📥 Во входящих: {task.title}", MENU)
 
 
+def celebrate(profile, title: str) -> str:
+    """Answer for a done mark: a cheer when it completes the day or sets a record."""
+    k = kind_of(title)
+    if k is None:
+        return "✅ Отмечено: выполнено"
+    icon, name, _ = KINDS[k]
+    day = _today(profile)
+    same = [e for e in _events(profile, day, day) if kind_of(e.title) == k and not e.all_day]
+    if not same or not all(e.status == "DONE" for e in same):
+        return "✅ Отмечено: выполнено"
+    current, best = next(((c, b) for kk, c, b in streaks(profile) if kk == k), (1, 1))
+    if k == 0:
+        return f"🎉 Все намазы за сегодня! Серия {current} дн" + (" — рекорд!" if current == best > 1 else "")
+    return f"🔥 {icon} {name}: серия {current} дн" + (" — рекорд!" if current == best > 1 else "")
+
+
 def handle_callback(cb: dict) -> None:
     from apps.accounts.services import profile_update
     from apps.schedule.models import Event
@@ -426,7 +497,7 @@ def handle_callback(cb: dict) -> None:
             event = own_event(parts[1])
             if event is not None:
                 event_set_status(user=profile.user, event=event, status=parts[2])
-                answer = "✅ Отмечено: выполнено" if parts[2] == "DONE" else "❌ Отмечено: пропущено"
+                answer = celebrate(profile, event.title) if parts[2] == "DONE" else "❌ Отмечено: пропущено"
                 after = (f"{msg.get('text', '')}\n{answer}", None)  # text without buttons
         elif kind == "oc" and len(parts) == 4 and parts[3] in ("DONE", "MISSED"):
             if set_occurrence(parts[1], parts[2], parts[3]):
@@ -442,8 +513,15 @@ def handle_callback(cb: dict) -> None:
             if event is not None:
                 new = "PLANNED" if event.status == "DONE" else "DONE"
                 event_set_status(user=profile.user, event=event, status=new)
-                answer = "✅ Выполнено" if new == "DONE" else "Отметка снята"
+                answer = celebrate(profile, event.title) if new == "DONE" else "Отметка снята"
                 after = view_prayers(profile)
+        elif kind == "ne":
+            event = own_event(parts[1])
+            if event is not None:
+                new = "PLANNED" if event.status == "DONE" else "DONE"
+                event_set_status(user=profile.user, event=event, status=new)
+                answer = celebrate(profile, event.title) if new == "DONE" else "Отметка снята"
+                after = view_evening(profile)
         elif kind == "tk":
             task = Task.objects.filter(id=parts[1], user=profile.user, deleted_at__isnull=True).first()
             if task is not None:

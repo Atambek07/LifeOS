@@ -224,7 +224,7 @@ def test_evening_lists_unmarked_prayers(linked):
     zuhr = today_event(linked, "Намаз · Зухр", 0)  # already passed, not marked
     text, markup = bot.view_evening(linked.profile)
     assert "Намазы: 1/2" in text
-    assert markup["inline_keyboard"][0][0]["callback_data"] == f"nz:{zuhr.id}"
+    assert markup["inline_keyboard"][0][0]["callback_data"] == f"ne:{zuhr.id}"
 
 
 @pytest.mark.django_db
@@ -301,3 +301,37 @@ def test_occurrence_of_other_users_series_is_ignored(linked, other_user, calls):
     series, epoch = make_series(other_user)
     bot.handle_update(press(f"oc:{series.id}:{epoch}:DONE"))
     assert not Event.objects.filter(series=series).exists()
+
+
+def day_event(user, title, days_ago, status):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Bishkek")
+    d = datetime.now(tz).date() - timedelta(days=days_ago)
+    start = datetime.combine(d, time(7), tzinfo=tz)
+    return Event.objects.create(
+        user=user,
+        title=title,
+        timezone="Asia/Bishkek",
+        start_at=start,
+        end_at=start + timedelta(minutes=10),
+        status=status,
+    )
+
+
+@pytest.mark.django_db
+def test_streak_counts_done_days_and_keeps_unfinished_today(linked):
+    for ago, status in [(5, "DONE"), (4, "DONE"), (3, "DONE"), (2, "MISSED"), (1, "DONE"), (0, "PLANNED")]:
+        day_event(linked, "Намаз · Фаджр", ago, status)
+    [(kind, current, best)] = bot.streaks(linked.profile)
+    assert (kind, current, best) == (0, 1, 3)
+
+
+@pytest.mark.django_db
+def test_completing_the_day_celebrates(linked, calls):
+    day_event(linked, "English · дневник", 1, "DONE")
+    today = day_event(linked, "English · разговор", 0, "PLANNED")
+    bot.handle_update(press(f"ne:{today.id}"))
+    answer = next(p for m, p in calls if m == "answerCallbackQuery")["text"]
+    assert answer == "🔥 🗣 English: серия 2 дн — рекорд!"

@@ -3,7 +3,6 @@
 import os
 
 from .base import *  # noqa: F403
-from .base import env
 
 DEBUG = False
 SECRET_KEY = "test-secret-key-not-for-production-use-only-000000"
@@ -16,7 +15,7 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
     "user": "10000/min",
-    "auth": env("THROTTLE_AUTH", default="10000/min"),
+    "auth": "10000/min",  # not from env: the dev container sets THROTTLE_AUTH=10/min for the live app
     "ai": "10000/min",
 }
 REFRESH_COOKIE["secure"] = False

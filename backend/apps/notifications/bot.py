@@ -8,6 +8,7 @@ per-language dicts like telegram.TEXTS when someone else links a chat.
 from __future__ import annotations
 
 import logging
+import re
 import urllib.error
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -44,6 +45,8 @@ COMMANDS = [
     {"command": "week", "description": "Статистика недели"},
     {"command": "tasks", "description": "Открытые задачи"},
     {"command": "profile", "description": "Профиль и настройки"},
+    {"command": "read", "description": "Прочитал страниц: /read 15"},
+    {"command": "book", "description": "Новая книга: /book Название 120"},
     {"command": "status", "description": "Всё ли работает"},
 ]
 PRAYER_PREFIXES = ("Намаз", "Жума")
@@ -291,6 +294,12 @@ def view_morning(profile) -> tuple[str, None]:
     focus = _focus(profile)
     if focus:
         lines.append(f"🗂 Проект недели: {focus.title}")
+    from apps.notifications import growth
+
+    lines.append(growth.phrase_of_day(_today(profile)))
+    book = growth.current_book(profile)
+    if book:
+        lines.append(growth.book_text(book).split("\n")[0])
     deadlines = _deadlines(profile)
     if deadlines:
         lines.append("⏳ Сроки:")
@@ -412,6 +421,12 @@ def send_digests(moment: datetime | None = None) -> int:
             ("morning", profile.telegram_morning, profile.day_start_time.strftime("%H:%M"), view_morning),
             ("evening", profile.telegram_evening, evening_at, view_evening),
             ("review", profile.telegram_evening and now.weekday() == 6, REVIEW_AT, _review),
+            (
+                "month",
+                profile.telegram_morning and now.day == 1,
+                _plus(profile.day_start_time, 1),
+                _last_month,
+            ),
         ):
             # cache.add makes it once per day even if the minute task runs twice
             if (
@@ -441,6 +456,19 @@ QUICK = [
 ]
 DEEP_MINUTES = 25  # a free window this long gets a real task
 REVIEW_AT = "20:00"  # Sunday, matches the "Недельный обзор" block
+
+
+def _plus(t, minutes: int) -> str:
+    return (datetime.combine(date(2000, 1, 1), t) + timedelta(minutes=minutes)).strftime(
+        "%H:%M"
+    )  # clock math only
+
+
+def _last_month(profile):
+    from apps.notifications.growth import view_month
+
+    first = (_today(profile).replace(day=1) - timedelta(days=1)).replace(day=1)
+    return view_month(profile, first)
 
 
 def _review(profile):
@@ -622,6 +650,27 @@ def handle_message(msg: dict) -> None:
         return
     if not text:
         return  # stickers, photos: nothing to do
+    if m := re.fullmatch(r"(?:/read|стр\.?|📖)\s*(\d{1,4})", text, re.I):
+        from apps.notifications import growth
+
+        _send(chat_id, growth.add_pages(profile, int(m.group(1))), MENU)
+        return
+    if text.split("@")[0] == "/read":
+        from apps.notifications import growth
+
+        book = growth.current_book(profile)
+        _send(chat_id, growth.book_text(book) if book else "Книги нет: /book Название 120", MENU)
+        return
+    if text.startswith("/book"):
+        from apps.notifications import growth
+
+        m = re.fullmatch(r"/book(?:@\S+)?\s+(.+?)\s+(\d{1,4})", text)
+        if not m:
+            _send(chat_id, "Формат: /book Скотный двор 120 — название и число страниц.", MENU)
+            return
+        book = growth.start_book(profile, m.group(1).strip()[:200], int(m.group(2)))
+        _send(chat_id, f"📚 Новая книга!\n{growth.book_text(book)}\nПрочитал — пиши «стр 15».", MENU)
+        return
     if cache.get(_await_key(chat_id)):
         cache.delete(_await_key(chat_id))
         try:

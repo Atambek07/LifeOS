@@ -548,3 +548,27 @@ def test_morning_lists_deadlines(linked):
     text, _ = bot.view_morning(linked.profile)
     assert "🟡 Лаба 6 — через 2 дн" in text
     assert "Курсовая —" not in text  # 30 days away: not in the deadlines block
+
+
+@pytest.mark.django_db
+def test_book_and_pages(linked, calls):
+    bot.handle_update(msg("/book Скотный двор 120"))
+    assert "Скотный двор: 0/120 стр" in calls[-1][1]["text"]
+    bot.handle_update(msg("стр 30"))
+    assert "30/120 стр" in calls[-1][1]["text"]
+    assert "25%" in calls[-1][1]["text"]
+    bot.handle_update(msg("📖 200"))  # capped at the book's length
+    assert "120/120" in calls[-1][1]["text"]
+    assert "Книга прочитана" in calls[-1][1]["text"]
+
+
+@pytest.mark.django_db
+def test_morning_has_phrase_and_month_summary_counts(linked):
+    from apps.notifications import growth
+
+    text, _ = bot.view_morning(linked.profile)
+    assert "🗣 Фраза дня:" in text
+    day_event(linked, "Намаз · Фаджр", 0, "DONE")
+    today = bot._today(linked.profile)
+    month_text, _ = growth.view_month(linked.profile, today.replace(day=1))
+    assert "🕌 Намазы: 1/1 (100%)" in month_text

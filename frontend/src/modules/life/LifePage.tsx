@@ -759,8 +759,43 @@ function Sleep({ data }: { data: LifeData }) {
           ))}
         </div>
         {rate.error ? <Alert>{errorMessage(rate.error)}</Alert> : null}
+        <SleepEffect effect={data.sleep_effect} />
       </aside>
     </div>
+  );
+}
+
+const MIN_RATED = 5;
+
+function SleepEffect({ effect }: { effect: LifeData['sleep_effect'] }) {
+  const { t } = useTranslation('life');
+  return (
+    <section className={styles.stack} aria-labelledby="sleep-effect">
+      <h3 id="sleep-effect">{t('sleep.effect')}</h3>
+      {effect.good && effect.bad ? (
+        <>
+          {(['good', 'bad'] as const).map((k) => (
+            <div key={k} className={styles.stack} style={{ gap: 4 }}>
+              <small className={styles.subtle}>
+                {t(`sleep.after_${k}`, { pct: effect[k]?.pct, blocks: effect[k]?.blocks })}
+              </small>
+              <div className={styles.bar} aria-hidden="true">
+                <i
+                  className={k === 'bad' ? s.over : undefined}
+                  style={{ width: `${effect[k]?.pct ?? 0}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </>
+      ) : (
+        <p className={styles.muted}>
+          {effect.rated < MIN_RATED
+            ? t('sleep.needMore', { count: MIN_RATED - effect.rated })
+            : t('sleep.needBoth')}
+        </p>
+      )}
+    </section>
   );
 }
 

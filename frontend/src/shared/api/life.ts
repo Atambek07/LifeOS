@@ -77,6 +77,11 @@ export interface LifeData {
     incomes: Income[];
   };
   sleep: Array<{ date: string; quality: 1 | 2 | 3 }>;
+  sleep_effect: {
+    rated: number;
+    good?: { pct: number; blocks: number };
+    bad?: { pct: number; blocks: number };
+  };
   contacts: Contact[];
 }
 

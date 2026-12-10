@@ -90,7 +90,12 @@
     "noRating": "no rating",
     "q1": "Bad",
     "q2": "Fine",
-    "q3": "Great"
+    "q3": "Great",
+    "effect": "How sleep affects your day (30 days)",
+    "after_good": "After great sleep: {{pct}}% of blocks done ({{blocks}})",
+    "after_bad": "After bad sleep: {{pct}}% of blocks done ({{blocks}})",
+    "needMore": "Rate {{count}} more nights to see how sleep affects what you get done.",
+    "needBoth": "Both great and bad nights with scheduled blocks are needed to compare."
   },
   "people": {
     "title": "People",

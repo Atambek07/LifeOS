@@ -204,3 +204,28 @@ def test_exam_edit_replans_and_prep_done(api_client, user):
 
     past = (life.today(user) - timedelta(days=1)).isoformat()
     assert api_client.patch(f"{URL}exams/{exam['id']}/", {"date": past}, format="json").status_code == 400
+
+
+def test_sleep_effect(api_client, user):
+    from datetime import datetime, time
+
+    from apps.life.models import SleepRating
+
+    assert api_client.get(URL).json()["sleep_effect"] == {"rated": 0}
+    tz = life._tz(user)
+    today = life.today(user)
+    for i, (quality, done) in enumerate([(3, True), (3, True), (1, False), (1, True), (2, True)], start=1):
+        day = today - timedelta(days=i)
+        SleepRating.objects.create(user=user, date=day, quality=quality)
+        start = datetime.combine(day, time(18), tzinfo=tz)
+        Event.objects.create(
+            user=user,
+            title="English",
+            time_type="PERSONAL",
+            timezone=str(tz),
+            start_at=start,
+            end_at=start + timedelta(hours=1),
+            status="DONE" if done else "PLANNED",
+        )
+    eff = api_client.get(URL).json()["sleep_effect"]
+    assert eff == {"rated": 5, "good": {"pct": 100, "blocks": 2}, "bad": {"pct": 50, "blocks": 2}}

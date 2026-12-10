@@ -222,15 +222,23 @@ def on_sleep(profile, parts, msg):
     return SLEEP[q], (f"{text}\nСон: {SLEEP[q]}", None)
 
 
-def sleep_effect(profile, days: int = 30) -> str | None:
-    """Done-rate of blocks after good nights vs bad ones, when there is enough data."""
+MIN_RATED = 5
+
+
+def sleep_stats(profile, days: int = 30) -> dict:
+    """Done-rate of schedule blocks after great nights (3) vs bad ones (1), last `days` days.
+
+    {"rated": n} alone while there is too little data; with enough, also "good" and "bad"
+    as {"pct", "blocks"}.
+    """
     today = bot._today(profile)
     ratings = {
         r.date: r.quality
         for r in SleepRating.objects.filter(user=profile.user, date__gte=today - timedelta(days=days))
     }
-    if len(ratings) < 5:
-        return None
+    out: dict = {"rated": len(ratings)}
+    if len(ratings) < MIN_RATED:
+        return out
     groups: dict[str, list[int]] = {"good": [0, 0], "bad": [0, 0]}
     for e in bot._events(profile, today - timedelta(days=days), today - timedelta(days=1)):
         k = bot.kind_of(e.title)
@@ -240,9 +248,17 @@ def sleep_effect(profile, days: int = 30) -> str | None:
         g = groups["good" if q == 3 else "bad"]
         g[0] += e.status == "DONE"
         g[1] += 1
-    if not groups["good"][1] or not groups["bad"][1]:
+    if groups["good"][1] and groups["bad"][1]:
+        for k, (done, total) in groups.items():
+            out[k] = {"pct": round(done * 100 / total), "blocks": total}
+    return out
+
+
+def sleep_effect(profile, days: int = 30) -> str | None:
+    st = sleep_stats(profile, days)
+    if "good" not in st:
         return None
-    good, bad = (round(g[0] * 100 / g[1]) for g in (groups["good"], groups["bad"]))
+    good, bad = st["good"]["pct"], st["bad"]["pct"]
     return f"😴 После хорошего сна ты делаешь {good}% блоков, после плохого — {bad}%."
 
 

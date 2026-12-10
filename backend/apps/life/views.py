@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from apps.life import services
 from apps.life.models import CategoryLimit, Contact, Exam, Expense, ExpenseCategory, Income, SleepRating
+from apps.life.telegram import sleep_stats
 from apps.prayers.models import PrayerSettings
 from common.exceptions import NotFoundError
 from common.idempotency import idempotent
@@ -202,6 +203,7 @@ class LifeView(APIView):
                     .order_by("date")
                     .values("date", "quality")
                 ),
+                "sleep_effect": sleep_stats(user.profile),
                 "contacts": contacts,
             }
         )

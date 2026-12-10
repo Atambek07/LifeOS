@@ -292,6 +292,8 @@ AI_MONTHLY_TOKEN_LIMIT = env.int("AI_MONTHLY_TOKEN_LIMIT", default=2_000_000)
 # OpenRouter and Ollama go through the OpenAI-compatible provider below.
 OPENROUTER_API_KEY = env("OPENROUTER_API_KEY", default="")
 OPENROUTER_BASE_URL = env("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
+# Speech-to-text for Telegram voice notes (OpenRouter /audio/transcriptions).
+STT_MODEL = env("STT_MODEL", default="openai/whisper-1")
 # Inside Docker the host's Ollama is not on localhost: compose maps host.docker.internal.
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://host.docker.internal:11434/v1")
 # Without a Celery worker (bare-metal dev) the assistant can answer inside the request.

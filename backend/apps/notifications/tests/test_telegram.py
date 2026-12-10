@@ -489,3 +489,62 @@ def test_adapt_moves_to_a_free_evening_slot_and_shortens(linked, calls):
     assert review.adapt(linked.profile, english, "short") == 1
     e.refresh_from_db()
     assert e.end_at - e.start_at == timedelta(minutes=15)
+
+
+@pytest.mark.parametrize(
+    ("text", "title", "day", "at"),
+    [
+        ("Сдать лабу по ASD в пятницу", "Сдать лабу по ASD", 18, None),  # today is Fri 11.12 -> next Fri
+        ("позвонить маме завтра в 15:00", "позвонить маме", 12, "15:00"),
+        ("Купить тетрадь", "Купить тетрадь", None, None),
+        ("отчёт к 20.12", "отчёт", 20, None),
+        ("встреча в 9", "встреча", 11, "09:00"),
+    ],
+)
+def test_parse_due(text, title, day, at):
+    from datetime import date
+
+    from apps.notifications.parse import parse_due
+
+    got_title, got_day, got_at = parse_due(text, date(2026, 12, 11))
+    assert got_title == title
+    assert (got_day.day if got_day else None) == day
+    assert (got_at.strftime("%H:%M") if got_at else None) == at
+
+
+@pytest.mark.django_db
+def test_voice_becomes_a_task_with_due_date(linked, calls, monkeypatch):
+    from apps.notifications import voice
+    from apps.tasks.models import Task
+
+    monkeypatch.setattr(voice, "transcribe", lambda file_id: "сдать лабу завтра")
+    bot.handle_update({"message": {"voice": {"file_id": "f1"}, "chat": {"id": int(CHAT)}, "message_id": 2}})
+    task = Task.objects.get(user=linked)
+    assert task.title == "сдать лабу"
+    assert task.due_at is not None
+    assert calls[0][1]["text"] == "🎙 «сдать лабу завтра»"
+    assert "⏳ Срок" in calls[1][1]["text"]
+
+
+@pytest.mark.django_db
+def test_voice_error_is_reported(linked, calls, monkeypatch):
+    from apps.notifications import voice
+
+    def fail(file_id):
+        raise voice.VoiceError("speech-to-text is not configured")
+
+    monkeypatch.setattr(voice, "transcribe", fail)
+    bot.handle_update({"message": {"voice": {"file_id": "f1"}, "chat": {"id": int(CHAT)}, "message_id": 2}})
+    assert "не получилось разобрать" in calls[0][1]["text"]
+
+
+@pytest.mark.django_db
+def test_morning_lists_deadlines(linked):
+    from apps.tasks.services import task_create
+
+    today = bot._today(linked.profile)
+    task_create(user=linked, title="Лаба 6", due_date=today + timedelta(days=2))
+    task_create(user=linked, title="Курсовая", due_date=today + timedelta(days=30))
+    text, _ = bot.view_morning(linked.profile)
+    assert "🟡 Лаба 6 — через 2 дн" in text
+    assert "Курсовая —" not in text  # 30 days away: not in the deadlines block

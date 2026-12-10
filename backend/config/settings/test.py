@@ -25,5 +25,6 @@ LOGGING["root"]["level"] = "WARNING"
 
 TELEGRAM_BOT_TOKEN = ""
 BACKUP_DIR = ""
+OPENROUTER_API_KEY = ""
 AI_ENABLED = True
 AI_PROVIDER = "fake"  # deterministic scripted provider, never calls the network

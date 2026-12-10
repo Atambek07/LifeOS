@@ -255,12 +255,46 @@ def _open_tasks(profile, limit: int):
     return sorted(qs[:200], key=lambda t: (order.get(t.priority, 9), t.created_at))[:limit]
 
 
+DEADLINE_DAYS = 3  # how far ahead the morning plan warns about due tasks
+
+
+def _deadlines(profile) -> list[str]:
+    """Overdue, today and the next DEADLINE_DAYS days, nearest first."""
+    from apps.tasks.models import OPEN_STATUSES, Task
+
+    today = _today(profile)
+    horizon = datetime.combine(
+        today + timedelta(days=DEADLINE_DAYS + 1), datetime.min.time(), tzinfo=_tz(profile)
+    )
+    tasks = Task.objects.filter(
+        user=profile.user, deleted_at__isnull=True, status__in=OPEN_STATUSES, due_at__lt=horizon
+    ).order_by("due_at")[:8]
+    out = []
+    for t in tasks:
+        days = (t.due_at.astimezone(_tz(profile)).date() - today).days
+        when = (
+            "просрочено"
+            if days < 0
+            else "сегодня"
+            if days == 0
+            else "завтра"
+            if days == 1
+            else f"через {days} дн"
+        )
+        out.append(f"{'🔴' if days <= 0 else '🟡'} {t.title} — {when}")
+    return out
+
+
 def view_morning(profile) -> tuple[str, None]:
     plan, _ = view_today(profile)
     lines = [f"☀️ Доброе утро, {profile.display_name}!", plan]
     focus = _focus(profile)
     if focus:
         lines.append(f"🗂 Проект недели: {focus.title}")
+    deadlines = _deadlines(profile)
+    if deadlines:
+        lines.append("⏳ Сроки:")
+        lines += deadlines
     top = _open_tasks(profile, 3)
     if top:
         lines.append("Главное из задач:")
@@ -528,6 +562,26 @@ VIEWS = {
 # --- updates --------------------------------------------------------------------------
 
 
+def _task_fields(profile, text: str) -> dict[str, Any]:
+    from apps.notifications.parse import parse_due
+
+    title, day, at = parse_due(text.strip(), _today(profile))
+    fields: dict[str, Any] = {"title": title[:300]}
+    if day and at:
+        fields["due_at"] = datetime.combine(day, at, tzinfo=_tz(profile))
+    elif day:
+        fields["due_date"] = day
+    return fields
+
+
+def _due_label(task, profile) -> str:
+    if not task.due_at:
+        return ""
+    local = task.due_at.astimezone(_tz(profile))
+    when = f"{WEEKDAYS[local.weekday()]} {local:%d.%m}"
+    return f"\n⏳ Срок: {when}" + (f" {_hm(task.due_at, profile)}" if task.due_has_time else "")
+
+
 def _await_key(chat_id: Any) -> str:
     return f"tg:await-name:{chat_id}"
 
@@ -539,6 +593,21 @@ def handle_message(msg: dict) -> None:
     chat_id = msg["chat"]["id"]
     text = str(msg.get("text", "")).strip()
     profile = _profile(chat_id)
+    if profile is not None and msg.get("voice"):
+        from apps.notifications import voice
+
+        try:
+            text = voice.transcribe(msg["voice"]["file_id"])
+        except voice.VoiceError as e:
+            log.warning("voice from %s failed: %s", chat_id, e)
+            reason = (
+                "на OpenRouter закончились кредиты для распознавания речи"
+                if "HTTP 402" in str(e)
+                else "не получилось разобрать"
+            )
+            _send(chat_id, f"🎙 Голосовое: {reason}. Пока напиши текстом.", MENU)
+            return
+        _send(chat_id, f"🎙 «{text}»")
     if profile is None:
         _send(chat_id, f"Ваш chat ID: {chat_id}\nВставьте его в LifeOS: Настройки → Профиль → Telegram.")
         return
@@ -569,12 +638,12 @@ def handle_message(msg: dict) -> None:
         if focus is None:
             _send(chat_id, "Сначала выбери проект недели: /focus", MENU)
             return
-        task = task_create(user=profile.user, title=text[1:].strip()[:300])
+        task = task_create(user=profile.user, **_task_fields(profile, text[1:]))
         goal_link_task(user=profile.user, goal=focus, task=task)
-        _send(chat_id, f"💻 В проект «{focus.title}»: {task.title}", MENU)
+        _send(chat_id, f"💻 В проект «{focus.title}»: {task.title}{_due_label(task, profile)}", MENU)
         return
-    task = task_create(user=profile.user, title=text[:300], inbox=True)
-    _send(chat_id, f"📥 Во входящих: {task.title}", MENU)
+    task = task_create(user=profile.user, inbox=True, **_task_fields(profile, text))
+    _send(chat_id, f"📥 Во входящих: {task.title}{_due_label(task, profile)}", MENU)
 
 
 def celebrate(profile, title: str) -> str:

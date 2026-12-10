@@ -96,15 +96,28 @@ def test_isolation(api_client, other_client, user):
     assert other_client.get(URL).json()["exams"] == []
 
 
-def test_delete_keeps_same_subject_exam_events(api_client, user):
+def test_same_subject_upcoming_exam_rejected(api_client, user):
     first = (life.today(user) + timedelta(days=4)).isoformat()
     second = (life.today(user) + timedelta(days=6)).isoformat()
     a = api_client.post(f"{URL}exams/", {"subject": "Физика", "date": first}, format="json").json()["exam"]
-    api_client.post(f"{URL}exams/", {"subject": "Физика", "date": second}, format="json")
-    api_client.delete(f"{URL}exams/{a['id']}/")
-    live = Event.objects.filter(user=user, deleted_at__isnull=True)
-    assert live.filter(title="📝 Экзамен · Физика").count() == 1
-    assert live.filter(title="Подготовка · Физика").exists()
+    assert (
+        api_client.post(f"{URL}exams/", {"subject": "физика", "date": second}, format="json").status_code
+        == 400
+    )
+    b = api_client.post(f"{URL}exams/", {"subject": "Физика 2", "date": second}, format="json").json()["exam"]
+    assert api_client.patch(f"{URL}exams/{b['id']}/", {"subject": "Физика"}, format="json").status_code == 400
+    # sending the unchanged subject back with other fields is fine
+    res = api_client.patch(f"{URL}exams/{a['id']}/", {"subject": "Физика", "tickets_total": 5}, format="json")
+    assert res.status_code == 200, res.json()
+
+
+def test_replan_keeps_done_blocks(api_client, user):
+    d1 = (life.today(user) + timedelta(days=5)).isoformat()
+    exam = api_client.post(f"{URL}exams/", {"subject": "Био", "date": d1}, format="json").json()["exam"]
+    block = exam["prep"][0]["id"]
+    api_client.post(f"{URL}prep/{block}/done/")
+    api_client.patch(f"{URL}exams/{exam['id']}/", {"prep_minutes": 60}, format="json")
+    assert Event.objects.get(id=block).deleted_at is None
 
 
 @pytest.mark.parametrize("amount", ["NaN", "Infinity", "0.001", "0"])
@@ -229,3 +242,24 @@ def test_sleep_effect(api_client, user):
         )
     eff = api_client.get(URL).json()["sleep_effect"]
     assert eff == {"rated": 5, "good": {"pct": 100, "blocks": 2}, "bad": {"pct": 50, "blocks": 2}}
+
+
+def test_replan_keeps_users_own_similar_events(api_client, user):
+    from datetime import datetime, time
+
+    tz = life._tz(user)
+    start = datetime.combine(life.today(user) + timedelta(days=3), time(19), tzinfo=tz)
+    own = Event.objects.create(
+        user=user,
+        title="Ифтар у родителей",
+        time_type="PERSONAL",
+        timezone=str(tz),
+        start_at=start,
+        end_at=start + timedelta(hours=2),
+    )
+    api_client.patch(f"{URL}spirit/", {"city": "Ош", "latitude": 40.5, "longitude": 72.8}, format="json")
+    own.refresh_from_db()
+    assert own.deleted_at is None
+    before = Event.objects.filter(user=user, deleted_at__isnull=True).count()
+    api_client.patch(f"{URL}spirit/", {"city": "Ош"}, format="json")  # no change, no replan
+    assert Event.objects.filter(user=user, deleted_at__isnull=True).count() == before

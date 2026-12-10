@@ -156,7 +156,7 @@ def on_expense(profile, m) -> tuple[str, dict]:
         got, of = life.money(spent, b.currency), life.money(cap.monthly_limit, b.currency)
         if spent > cap.monthly_limit:
             text += f"\n🔴 {label}: {got} — лимит {of} превышен"
-        elif spent >= cap.monthly_limit * Decimal("0.8"):
+        elif spent >= cap.monthly_limit * Decimal("0.8") > spent - e.amount:  # just crossed 80%
             text += f"\n🟡 {label}: {got} из {of}"
     return text, {"inline_keyboard": [[{"text": "↩️ Отменить", "callback_data": f"mx:{e.id}"}]]}
 

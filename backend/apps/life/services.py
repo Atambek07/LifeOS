@@ -107,9 +107,19 @@ def exam_add(user: User, subject: str, day: date, tickets: int = 0) -> tuple[Exa
         raise DomainValidationError(details={"subject": ["Subject is required."]})
     if day < today(user):
         raise DomainValidationError(details={"date": ["The exam date is in the past."]})
+    _unique_subject(user, subject)
     exam = Exam.objects.create(user=user, subject=subject, date=day, tickets_total=tickets)
     _exam_day_event(user, exam)
     return exam, plan_preparation(user, exam)
+
+
+def _unique_subject(user: User, subject: str, exclude=None) -> None:
+    """Preparation blocks are found by «Подготовка · <subject>», so two upcoming exams can't share it."""
+    qs = Exam.objects.filter(user=user, subject__iexact=subject, date__gte=today(user))
+    if qs.exclude(id=exclude).exists():
+        raise DomainValidationError(
+            details={"subject": ["An upcoming exam with this subject exists; name it differently."]}
+        )
 
 
 def _exam_day_event(user: User, exam: Exam) -> None:
@@ -170,10 +180,12 @@ def exam_events(user: User, exam: Exam, *, prep_only: bool = False):
 
 
 def _drop_events(user: User, exam: Exam) -> None:
+    """Delete the exam's events; preparation blocks already done stay as history."""
     from apps.schedule.services import event_delete
 
     for event in exam_events(user, exam):
-        event_delete(user=user, event=event)
+        if event.status != "DONE":
+            event_delete(user=user, event=event)
 
 
 @transaction.atomic
@@ -186,15 +198,15 @@ def exam_delete(user: User, exam: Exam) -> None:
 @transaction.atomic
 def exam_update(user: User, exam: Exam, data: dict) -> int:
     """Change subject/date/tickets/prep; a new subject, date or prep plan re-plans the schedule."""
+    data = {k: v for k, v in data.items() if v != getattr(exam, k)}  # only real changes
     if "subject" in data:
         data["subject"] = data["subject"].strip()[:120]
         if not data["subject"]:
             raise DomainValidationError(details={"subject": ["Subject is required."]})
+        _unique_subject(user, data["subject"], exclude=exam.id)
     if "date" in data and data["date"] < today(user):
         raise DomainValidationError(details={"date": ["The exam date is in the past."]})
-    replan = any(
-        k in data and data[k] != getattr(exam, k) for k in ("subject", "date", "prep_minutes", "prep_days")
-    )
+    replan = any(k in data for k in ("subject", "date", "prep_minutes", "prep_days"))
     if replan:
         _drop_events(user, exam)
     for k, v in data.items():

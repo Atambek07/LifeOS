@@ -205,25 +205,39 @@ def ensure_prayers(user: User, days: int = HORIZON_DAYS, start: date | None = No
     return filled
 
 
-PLANNED_TITLES = ("Намаз", "Жума", "Азкары", "Сухур", "Ифтар", "Таравих")
+# exactly the titles plan_day writes, so a user's own event like "Iftar with family" is kept
+PLANNED_TITLES = {
+    *(f"Намаз · {name}" for name in DURATIONS),
+    "Азкары · утро",
+    "Азкары · вечер",
+    "Жума намаз",
+    "Сухур",
+    "Ифтар",
+    "Таравих",
+}
 
 
 @transaction.atomic
 def replan_prayers(user: User) -> int:
     """After a settings change: drop planned prayer events from tomorrow on and plan them again.
 
-    Today is kept so its done-marks survive; manual edits of future days are lost, which
-    is what a new city or a new Ramadan period asks for anyway.
+    Today is kept so its done-marks survive; manual edits of future prayer events are lost,
+    which is what a new city or a new Ramadan period asks for anyway.
     """
     from apps.schedule.models import Event
     from apps.schedule.services import event_delete
 
     tz = ZoneInfo(user.profile.timezone)
     tomorrow = datetime.now(tz).date() + timedelta(days=1)
-    future = Event.objects.filter(user=user, deleted_at__isnull=True, start_at__gte=start_of(tomorrow, tz))
-    for e in future:
-        if e.title.startswith(PLANNED_TITLES):
-            event_delete(user=user, event=e)
+    for e in Event.objects.filter(
+        user=user,
+        deleted_at__isnull=True,
+        series__isnull=True,
+        time_type="PERSONAL",
+        title__in=PLANNED_TITLES,
+        start_at__gte=start_of(tomorrow, tz),
+    ):
+        event_delete(user=user, event=e)
     return ensure_prayers(user, days=HORIZON_DAYS - 1, start=tomorrow)
 
 

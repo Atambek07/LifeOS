@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.db import transaction
 from django.db.models import Sum
+from django.utils.decorators import method_decorator
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
@@ -19,6 +22,7 @@ from apps.life.telegram import sleep_stats
 from apps.prayers.models import PrayerSettings
 from common.exceptions import NotFoundError
 from common.idempotency import idempotent
+from common.time import now
 
 SLEEP_DAYS = 14
 
@@ -46,14 +50,13 @@ def _exam_out(user, exam: Exam) -> dict[str, Any]:
     from apps.schedule.selectors import events_in_range
 
     prep = services.exam_events(user, exam, prep_only=True)
-    tz = services._tz(user)
-    lo = datetime.combine(services.today(user), time.min, tzinfo=tz)
-    hi = datetime.combine(exam.date, time.min, tzinfo=tz)
-    needle = exam.subject.lower()
+    hi = datetime.combine(exam.date, time.min, tzinfo=services._tz(user))
+    # the subject at a word start, so "Art" does not match "Startup"
+    word = re.compile(rf"(?<!\w){re.escape(exam.subject.lower())}")
     classes = [
         e
-        for e in events_in_range(user, lo, hi, include_cancelled=False)
-        if e.time_type == "FIXED" and not e.all_day and needle in e.title.lower()
+        for e in events_in_range(user, now(), hi, include_cancelled=False)
+        if e.time_type == "FIXED" and not e.all_day and word.search(e.title.lower())
     ]
     return {
         **ExamSerializer(exam).data,
@@ -267,9 +270,12 @@ class ExpenseDetailView(APIView):
 
 class BudgetView(APIView):
     @extend_schema(request=BudgetWrite, responses={200: dict})
+    @method_decorator(transaction.atomic)
     def put(self, request: Request) -> Response:
         b = services.budget(request.user)
         d = _input(BudgetWrite, request)
+        if not d:
+            raise serializers.ValidationError({"monthly_limit": ["Nothing to change."]})
         if "monthly_limit" in d:
             b.monthly_limit = d["monthly_limit"]
             b.save(update_fields=["monthly_limit", "updated_at"])
@@ -413,13 +419,16 @@ class SpiritView(APIView):
         s, _ = PrayerSettings.objects.get_or_create(user=request.user)
         ser = PrayerSettingsSerializer(s, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
+        changed = any(getattr(s, k) != v for k, v in ser.validated_data.items())
         ser.save()
-        replan_prayers(request.user)
+        if changed:  # an unchanged save must not wipe manual edits of future prayers
+            replan_prayers(request.user)
         return Response(_spirit(request.user))
 
 
 class QuranView(APIView):
     @extend_schema(request=QuranWrite, responses={200: dict})
+    @idempotent
     def post(self, request: Request) -> Response:
         services.quran_add(request.user, _input(QuranWrite, request)["pages"])
         return Response(_spirit(request.user)["quran"])
@@ -434,8 +443,10 @@ class PrepDoneView(APIView):
         from apps.schedule.services import event_set_status
 
         event = _get(Event, request.user, pk)
-        if not event.title.startswith(services.PREP) or event.deleted_at:
+        if not event.title.startswith(f"{services.PREP} · ") or event.deleted_at:
             raise NotFoundError()
+        if event.status == "CANCELLED":
+            raise serializers.ValidationError({"status": ["The block is cancelled."]})
         new = "PLANNED" if event.status == "DONE" else "DONE"
         event_set_status(user=request.user, event=event, status=new)
         return Response({"id": event.id, "status": new})

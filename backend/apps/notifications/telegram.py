@@ -78,16 +78,22 @@ BUTTONS = {
 
 
 def keyboard(n: Notification) -> dict | None:
-    """Done/missed buttons for a one-off event (prayers are one-off events)."""
-    event_id = (n.params or {}).get("event_id")
-    if n.message_key != "event" or not event_id:
+    """Done/missed buttons for an event or one occurrence of a series ("<series id>:<epoch>")."""
+    params = n.params or {}
+    if n.message_key != "event":
+        return None
+    if params.get("event_id"):
+        ref = f"ev:{params['event_id']}"
+    elif params.get("occurrence"):
+        ref = f"oc:{params['occurrence']}"  # 3 + 36 + 1 + 10 + 7 bytes: within Telegram's 64
+    else:
         return None
     done, missed = BUTTONS.get(n.user.profile.language, BUTTONS["ru"])
     return {
         "inline_keyboard": [
             [
-                {"text": done, "callback_data": f"ev:{event_id}:DONE"},
-                {"text": missed, "callback_data": f"ev:{event_id}:MISSED"},
+                {"text": done, "callback_data": f"{ref}:DONE"},
+                {"text": missed, "callback_data": f"{ref}:MISSED"},
             ],
             [{"text": "⏰ +10 мин", "callback_data": f"sn:{n.id}"}],
         ]

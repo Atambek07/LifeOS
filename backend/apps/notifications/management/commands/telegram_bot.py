@@ -45,3 +45,6 @@ class Command(BaseCommand):
                     bot.handle_update(update)
                 except (telegram.TelegramError, urllib.error.URLError, TimeoutError, ValidationError) as e:
                     log.warning("update %s failed: %s", update.get("update_id"), e)
+                except Exception:
+                    # one bad update must not stop the bot: the offset already moved past it
+                    log.exception("update %s crashed", update.get("update_id"))

@@ -245,3 +245,59 @@ def test_snooze_resends_in_10_minutes(linked, calls, monkeypatch):
     n = notification_create(user=linked, type="REMINDER", message_key="reviewDue")
     bot.handle_update(press(f"sn:{n.id}"))
     assert scheduled == [((str(n.id),), 600)]
+
+
+def make_series(user, title="Проекты · фокус"):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    from apps.schedule.recurrence import Recurrence
+    from apps.schedule.services import event_create
+
+    tz = ZoneInfo("Asia/Bishkek")
+    start = datetime.combine(datetime.now(tz).date(), time(9), tzinfo=tz)
+    series, _ = event_create(
+        user=user,
+        data={
+            "title": title,
+            "timezone": "Asia/Bishkek",
+            "start_at": start,
+            "end_at": start + timedelta(hours=2),
+        },
+        recurrence=Recurrence(freq="DAILY", interval=1),
+        force=True,
+    )
+    return series, int(start.timestamp())
+
+
+@pytest.mark.django_db
+def test_occurrence_reminder_has_buttons(linked):
+    series, epoch = make_series(linked)
+    n = notification_create(
+        user=linked,
+        type="REMINDER",
+        message_key="event",
+        params={"title": "x", "start_at": "2026-12-11T03:00:00+00:00", "occurrence": f"{series.id}:{epoch}"},
+    )
+    data = telegram.keyboard(n)["inline_keyboard"][0][0]["callback_data"]
+    assert data == f"oc:{series.id}:{epoch}:DONE"
+    assert len(data.encode()) <= 64
+
+
+@pytest.mark.django_db
+def test_occurrence_button_marks_only_that_day(linked, calls):
+    series, epoch = make_series(linked)
+    bot.handle_update(press(f"oc:{series.id}:{epoch}:DONE"))
+    [override] = Event.objects.filter(series=series)
+    assert override.status == "DONE"
+    assert int(override.original_start_at.timestamp()) == epoch
+    bot.handle_update(press(f"nq:{series.id}:{epoch}"))  # toggle back
+    override.refresh_from_db()
+    assert override.status == "PLANNED"
+
+
+@pytest.mark.django_db
+def test_occurrence_of_other_users_series_is_ignored(linked, other_user, calls):
+    series, epoch = make_series(other_user)
+    bot.handle_update(press(f"oc:{series.id}:{epoch}:DONE"))
+    assert not Event.objects.filter(series=series).exists()

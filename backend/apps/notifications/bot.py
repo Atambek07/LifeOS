@@ -401,6 +401,25 @@ def handle_callback(cb: dict) -> None:
     def own_event(event_id: str):
         return Event.objects.filter(id=event_id, user=profile.user, deleted_at__isnull=True).first()
 
+    def set_occurrence(series_id: str, epoch: str, status: str | None) -> str | None:
+        """Status of one series occurrence (an override is created on first change)."""
+        from apps.schedule.models import EventSeries
+        from apps.schedule.services import occurrence_edit
+
+        series = EventSeries.objects.filter(id=series_id, user=profile.user, deleted_at__isnull=True).first()
+        if series is None or not epoch.isdigit():
+            return None
+        start = datetime.fromtimestamp(int(epoch), ZoneInfo("UTC"))
+        current = Event.objects.filter(
+            series=series, original_start_at=start, deleted_at__isnull=True
+        ).first()
+        if status is None:  # toggle
+            status = "PLANNED" if current is not None and current.status == "DONE" else "DONE"
+        occurrence_edit(
+            user=profile.user, series=series, original_start=start, data={"status": status}, force=True
+        )
+        return status
+
     if profile is not None and len(parts) >= 2:
         kind = parts[0]
         if kind == "ev" and len(parts) == 3 and parts[2] in ("DONE", "MISSED"):
@@ -409,6 +428,15 @@ def handle_callback(cb: dict) -> None:
                 event_set_status(user=profile.user, event=event, status=parts[2])
                 answer = "✅ Отмечено: выполнено" if parts[2] == "DONE" else "❌ Отмечено: пропущено"
                 after = (f"{msg.get('text', '')}\n{answer}", None)  # text without buttons
+        elif kind == "oc" and len(parts) == 4 and parts[3] in ("DONE", "MISSED"):
+            if set_occurrence(parts[1], parts[2], parts[3]):
+                answer = "✅ Отмечено: выполнено" if parts[3] == "DONE" else "❌ Отмечено: пропущено"
+                after = (f"{msg.get('text', '')}\n{answer}", None)
+        elif kind == "nq" and len(parts) == 3:
+            new = set_occurrence(parts[1], parts[2], None)
+            if new:
+                answer = "✅ Выполнено" if new == "DONE" else "Отметка снята"
+                after = view_evening(profile)
         elif kind == "nz":
             event = own_event(parts[1])
             if event is not None:

@@ -114,7 +114,7 @@ def event_reminders(moment: datetime) -> int:
                 remind_at,
                 "event",
                 {"title": ev.title, "start_at": ev.start_at.isoformat(), "minutes": ev.reminder_minutes}
-                | ({"event_id": str(ev.id)} if ev.id else {}),
+                | ({"event_id": str(ev.id)} if ev.id else {"occurrence": ev.occurrence_key}),
                 "/schedule/day",
             )
     return sent

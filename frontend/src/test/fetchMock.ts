@@ -66,5 +66,8 @@ export const sampleProfile = {
   day_end_time: '23:00:00',
   pomodoro_settings: { work: 25, short: 5, long: 15, cycle: 4 },
   overload_threshold_minutes: 600,
+  telegram_chat_id: '',
+  telegram_morning: true,
+  telegram_evening: true,
   onboarding_completed_at: null,
 };

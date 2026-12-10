@@ -119,6 +119,16 @@ class UserProfile(models.Model):
     pomodoro_settings = models.JSONField(default=default_pomodoro)
     overload_threshold_minutes = models.PositiveIntegerField(default=600)
     onboarding_completed_at = models.DateTimeField(null=True, blank=True)
+    # Reminders also go to this Telegram chat when TELEGRAM_BOT_TOKEN is set.
+    # Daily Telegram digests: plan at day_start_time, summary 30 min before day_end_time.
+    telegram_morning = models.BooleanField(default=True)
+    telegram_evening = models.BooleanField(default=True)
+    telegram_chat_id = models.CharField(
+        max_length=32,
+        default="",
+        blank=True,
+        validators=[RegexValidator(r"^-?\d{1,20}$", "Telegram chat id is a number.")],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

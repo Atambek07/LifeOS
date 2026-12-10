@@ -42,7 +42,13 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-export const NAV_GROUPS: NavGroup[] = [
+/**
+ * Modules kept out of the menu: their routes and data stay, so links from
+ * notifications still open. Remove a key to bring the module back.
+ */
+export const HIDDEN_MODULES = new Set<ModuleKey>(['time', 'habits', 'journal', 'wellness']);
+
+const ALL_GROUPS: NavGroup[] = [
   {
     key: 'today',
     items: [{ key: 'dashboard', to: '/', icon: LayoutDashboard, end: true }],
@@ -74,12 +80,17 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+export const NAV_GROUPS: NavGroup[] = ALL_GROUPS.map((g) => ({
+  ...g,
+  items: g.items.filter((i) => !HIDDEN_MODULES.has(i.key)),
+})).filter((g) => g.items.length > 0);
+
 export const SETTINGS_ITEM: NavItem = { key: 'settings', to: '/settings', icon: Settings };
 
-export const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM];
+export const ALL_NAV_ITEMS: NavItem[] = [...ALL_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM];
 
 /** Items shown in the compact mobile tab bar. */
-export const MOBILE_NAV_KEYS: ModuleKey[] = ['dashboard', 'schedule', 'tasks', 'habits'];
+export const MOBILE_NAV_KEYS: ModuleKey[] = ['dashboard', 'schedule', 'tasks', 'goals'];
 
 export function navItem(key: ModuleKey): NavItem {
   const item = ALL_NAV_ITEMS.find((i) => i.key === key);

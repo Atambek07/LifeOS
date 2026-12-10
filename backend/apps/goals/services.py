@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -284,3 +285,39 @@ def milestone_delete(*, user: User, milestone: Milestone) -> None:
     goal = milestone.goal
     milestone.delete()
     recalculate(goal, source=ProgressSource.MILESTONE)
+
+
+def focus_week_start(today: date) -> date:
+    """Monday of the week a choice made today is for: on Sunday it is already next week."""
+    if today.weekday() == 6:
+        return today + timedelta(days=1)
+    return today - timedelta(days=today.weekday())
+
+
+def focus_get(*, user: User, today: date) -> Goal | None:
+    from apps.goals.models import WeeklyFocus
+
+    monday = today - timedelta(days=today.weekday())
+    row = (
+        WeeklyFocus.objects.filter(user=user, week_start=monday, goal__deleted_at__isnull=True)
+        .select_related("goal")
+        .first()
+    )
+    return row.goal if row else None
+
+
+def focus_set(*, user: User, goal: Goal, today: date) -> date:
+    from apps.goals.models import WeeklyFocus
+
+    if goal.user_id != user.id:
+        raise DomainValidationError(details={"goal": ["Not your goal."]})
+    monday = focus_week_start(today)
+    WeeklyFocus.objects.update_or_create(user=user, week_start=monday, defaults={"goal": goal})
+    audit(
+        user=user,
+        entity_type="goal",
+        entity_id=goal.id,
+        action="FOCUS",
+        changes={"week_start": [None, str(monday)]},
+    )
+    return monday

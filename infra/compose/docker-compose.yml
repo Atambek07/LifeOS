@@ -21,6 +21,8 @@ x-backend-env: &backend-env
   OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
   # The host's Ollama is reachable through host.docker.internal (see extra_hosts below).
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+  # Telegram bot for reminders (empty = off). Create it with @BotFather.
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
 
 # Containers come back after a reboot; the desktop autostart runs `compose up -d` as well.
 x-backend-extra: &backend-extra
@@ -44,7 +46,7 @@ services:
       POSTGRES_DB: lifeos
       POSTGRES_USER: lifeos
       POSTGRES_PASSWORD: lifeos
-    ports: ["5434:5432"]
+    ports: ["27342:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U lifeos -d lifeos"]
@@ -54,7 +56,7 @@ services:
   redis:
     <<: *backend-extra
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["27343:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -77,7 +79,7 @@ services:
     build: *backend-build
     image: *backend-image
     environment: *backend-env
-    ports: ["8000:8000"]
+    ports: ["27341:8000"]
     volumes: ["../../backend:/app"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -93,10 +95,35 @@ services:
     image: *backend-image
     environment: *backend-env
     command: celery -A config worker -Q default,ai,reports -l info
-    volumes: ["../../backend:/app"]
+    volumes: ["../../backend:/app", "../../backups:/backups:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+
+  # Daily pg_dump into ./backups; the worker reads the folder to watch the newest dump's age.
+  # Old dumps are not pruned (a dump is about a megabyte): clean the folder by hand when you like.
+  backup:
+    <<: *backend-extra
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: lifeos
+      PGPASSWORD: lifeos
+      PGDATABASE: lifeos
+    command: ["sh", "-c", "while true; do pg_dump -Fc -f /backups/lifeos-$$(date -u +%Y%m%dT%H%M%SZ).dump && echo backup done; sleep 86400; done"]
+    volumes: ["../../backups:/backups"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  telegram:
+    <<: *backend-extra
+    build: *backend-build
+    image: *backend-image
+    environment: *backend-env
+    command: python manage.py telegram_bot
+    volumes: ["../../backend:/app", "../../backups:/backups:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
 
   beat:
     <<: *backend-extra
@@ -116,16 +143,37 @@ services:
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
-    ports: ["5173:5173"]
+    ports: ["27340:27340"]
     volumes:
       - ../../frontend:/app
       - frontend_node_modules:/app/node_modules
     depends_on: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:27340/"]
+      interval: 10s
+      retries: 60
+      start_period: 15m # `npm ci` on a slow link can take this long
+
+  # Production build for slow links (phone over Tailscale). Waits for `frontend`,
+  # which owns `npm ci` on the shared node_modules volume, then builds and serves.
+  web:
+    <<: *backend-extra
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npx vite build --outDir /tmp/dist --emptyOutDir && npx vite preview --outDir /tmp/dist"
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    ports: ["27346:27346"]
+    volumes:
+      - ../../frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      frontend: { condition: service_healthy }
 
   mailpit:
     <<: *backend-extra
     image: axllent/mailpit:v1.21
-    ports: ["8025:8025", "1025:1025"]
+    ports: ["27344:8025", "27345:1025"]
 
 volumes:
   pgdata:

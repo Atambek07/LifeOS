@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
   Brain,
   CalendarDays,
   CalendarRange,
   CircleCheck,
-  Flame,
+  Moon,
   Hourglass,
   Inbox,
   ListTodo,
@@ -18,10 +18,9 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
 import { TIME_TYPE_META } from '@/modules/planning/meta';
-import { HabitTodayRow } from '@/modules/habits/HabitToday';
 import { TaskRow } from '@/modules/tasks/TaskRow';
 import { dashboardApi, keys, scheduleApi } from '@/shared/api/planning';
-import type { DashboardData } from '@/shared/api/types';
+import type { CalendarEvent, DashboardData } from '@/shared/api/types';
 import { CountUp } from '@/shared/components/motion';
 import { riseChild, staggerParent } from '@/shared/components/motion-utils';
 import { Badge, IconTile } from '@/shared/components/ui';
@@ -146,32 +145,13 @@ export function DayWidgets() {
             <Stats data={d} />
           </Widget>
           <Widget
-            icon={Flame}
-            title={t('widgets.habits.title')}
-            to="/habits"
-            action={t('openHabits')}
-            badge={
-              d.habits.planned ? (
-                <Badge tone="accent">
-                  {d.habits.done}/{d.habits.planned}
-                </Badge>
-              ) : null
-            }
+            icon={Moon}
+            title={t('widgets.prayers.title')}
+            to="/schedule/day"
+            action={t('openSchedule')}
+            badge={<PrayerBadge data={d} />}
           >
-            {d.habits.items.length ? (
-              <ul className={styles.taskList}>
-                {d.habits.items.slice(0, 5).map((item) => (
-                  <HabitTodayRow key={item.habit.id} item={item} date={d.date} compact />
-                ))}
-              </ul>
-            ) : (
-              <div className={styles.emptyBlock}>
-                <p>{t('widgets.habits.none')}</p>
-                <Link to="/habits" className={styles.inlineCta}>
-                  {t('widgets.habits.add')}
-                </Link>
-              </div>
-            )}
+            <Prayers data={d} />
           </Widget>
           <Widget
             icon={Target}
@@ -258,6 +238,56 @@ function ScheduleList({ data }: { data: DashboardData }) {
   );
 }
 
+// shortcut: prayers are found by title, as the schedule seeding names them; a real
+// "prayer" event kind is the upgrade if other people start using this.
+const isPrayer = (e: CalendarEvent) => Boolean(e.id) && /^(Намаз|Жума)/.test(e.title);
+
+function PrayerBadge({ data }: { data: DashboardData }) {
+  const prayers = data.schedule.filter(isPrayer);
+  if (!prayers.length) return null;
+  return (
+    <Badge tone="accent">
+      {prayers.filter((e) => e.status === 'DONE').length}/{prayers.length}
+    </Badge>
+  );
+}
+
+function Prayers({ data }: { data: DashboardData }) {
+  const { t } = useTranslation('dashboard');
+  const prefs = usePrefs();
+  const client = useQueryClient();
+  const toggle = useMutation({
+    mutationFn: (e: CalendarEvent) =>
+      scheduleApi.setStatus(e.id!, e.status === 'DONE' ? 'PLANNED' : 'DONE'),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.dashboardDay() }),
+  });
+  const prayers = data.schedule.filter(isPrayer);
+  if (!prayers.length) return <p className={styles.emptyBlock}>{t('widgets.prayers.none')}</p>;
+  return (
+    <ul className={styles.prayerList}>
+      {prayers.map((e) => {
+        const done = e.status === 'DONE';
+        return (
+          <li key={e.id}>
+            <button
+              type="button"
+              className={styles.prayer}
+              data-done={done || undefined}
+              aria-pressed={done}
+              disabled={toggle.isPending}
+              onClick={() => toggle.mutate(e)}
+            >
+              <CircleCheck size={18} aria-hidden="true" />
+              <span>{e.title.split('·').pop()?.trim()}</span>
+              <time>{formatTime(new Date(e.start_at), prefs)}</time>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function DayTasks({ data }: { data: DashboardData }) {
   const { t } = useTranslation('dashboard');
   const navigate = useNavigate();
@@ -340,15 +370,6 @@ function Stats({ data }: { data: DashboardData }) {
         <dd>
           <CountUp
             value={s.planned_minutes / 60}
-            format={(n) => t('units.hours', { value: n.toFixed(1) })}
-          />
-        </dd>
-      </div>
-      <div>
-        <dt>{t('stats.tracked')}</dt>
-        <dd>
-          <CountUp
-            value={data.tracked_minutes / 60}
             format={(n) => t('units.hours', { value: n.toFixed(1) })}
           />
         </dd>

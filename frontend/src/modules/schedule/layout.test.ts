@@ -30,6 +30,19 @@ function ev(title: string, start: string, end: string): CalendarEvent {
 }
 
 describe('layoutDay', () => {
+  it('does not split columns for a short event that only touches the next one', () => {
+    const [a, b] = layoutDay(
+      [
+        ev('prayer', '2026-12-11T11:50:00Z', '2026-12-11T12:00:00Z'),
+        ev('class', '2026-12-11T12:00:00Z', '2026-12-11T13:20:00Z'),
+      ],
+      '2026-12-11',
+      TZ,
+    );
+    expect(a).toMatchObject({ bottom: 17 * 60 + 50 + 15, column: 0, columns: 1 });
+    expect(b).toMatchObject({ column: 0, columns: 1 });
+  });
+
   it('places events by local minutes', () => {
     const [p] = layoutDay(
       [ev('a', '2026-11-18T03:00:00Z', '2026-11-18T04:30:00Z')],

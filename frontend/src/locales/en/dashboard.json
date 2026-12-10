@@ -48,6 +48,10 @@
       "days": "days",
       "today": "today",
       "ongoing": "now"
+    },
+    "prayers": {
+      "title": "Prayers today",
+      "none": "No prayers in today's schedule."
     }
   },
   "day": {

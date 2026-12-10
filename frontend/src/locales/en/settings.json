@@ -16,7 +16,9 @@
     "themeSystem": "System",
     "dayStart": "Day starts",
     "dayEnd": "Day ends",
-    "dayWindowHint": "Used to calculate free time."
+    "dayWindowHint": "Used to calculate free time.",
+    "telegramChatId": "Telegram chat ID",
+    "telegramHint": "Send /start to the LifeOS bot to get your chat ID. Leave empty to turn Telegram off."
   },
   "weekdays": {
     "1": "Monday",
@@ -46,6 +48,10 @@
     "day": {
       "title": "Working day",
       "description": "The window in which LifeOS looks for free time."
+    },
+    "telegram": {
+      "title": "Telegram",
+      "description": "Event reminders arrive in Telegram with Done and Missed buttons."
     }
   },
   "tabs": {

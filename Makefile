@@ -6,7 +6,7 @@ BACKEND := $(COMPOSE) exec backend
 
 up:            ## Start the full local stack (Postgres, Redis, Django, Celery, Vite, Mailpit)
 	$(COMPOSE) up --build -d
-	@echo "Frontend: http://localhost:5173  API: http://localhost:8000/api/v1/  Mail: http://localhost:8025"
+	@echo "Frontend: http://localhost:27340  API: http://localhost:27341/api/v1/  Mail: http://localhost:27344"
 
 down:          ## Stop the local stack
 	$(COMPOSE) down

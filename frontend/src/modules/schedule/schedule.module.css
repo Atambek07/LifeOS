@@ -270,6 +270,7 @@
   gap: 6px;
   padding-top: 2px;
   padding-bottom: 2px;
+  z-index: 1; /* drawn taller than its real length, so it stays readable over the next event */
 }
 .block[data-type='FREE'] {
   background: repeating-linear-gradient(

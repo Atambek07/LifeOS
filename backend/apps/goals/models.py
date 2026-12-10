@@ -173,3 +173,17 @@ class GoalStatusChange(OwnedModel):
 
     def __str__(self) -> str:
         return f"{self.from_status} → {self.to_status}"
+
+
+class WeeklyFocus(OwnedModel):
+    """The one project (a goal) the week's project blocks are for."""
+
+    week_start = models.DateField()  # Monday
+    goal = models.ForeignKey(Goal, on_delete=models.CASCADE, related_name="focus_weeks")
+
+    class Meta:
+        db_table = "weekly_focus"
+        constraints = [models.UniqueConstraint(fields=["user", "week_start"], name="weekly_focus_uq")]
+
+    def __str__(self) -> str:
+        return f"{self.week_start}: {self.goal_id}"

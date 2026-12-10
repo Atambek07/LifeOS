@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
-import { ALL_NAV_ITEMS } from '@/app/navigation';
+import { ALL_NAV_ITEMS, HIDDEN_MODULES } from '@/app/navigation';
 import { PageHeader } from '@/shared/components/ui';
 
 import styles from './layouts.module.css';
@@ -13,7 +13,7 @@ export default function MorePage() {
     <div>
       <PageHeader title={t('nav.more')} />
       <ul className={styles.moreList}>
-        {ALL_NAV_ITEMS.map((item) => {
+        {ALL_NAV_ITEMS.filter((item) => !HIDDEN_MODULES.has(item.key)).map((item) => {
           const Icon = item.icon;
           return (
             <li key={item.key}>

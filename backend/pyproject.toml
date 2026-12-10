@@ -6,7 +6,8 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py"]
-addopts = "-q --strict-markers"
+# --ds beats the DJANGO_SETTINGS_MODULE env var that the dev container sets to local settings
+addopts = "-q --strict-markers --ds=config.settings.test"
 pythonpath = ["."]
 
 [tool.coverage.run]

@@ -30,6 +30,9 @@ export interface Profile {
   day_end_time: string;
   pomodoro_settings: PomodoroSettings;
   overload_threshold_minutes: number;
+  telegram_chat_id: string;
+  telegram_morning: boolean;
+  telegram_evening: boolean;
   onboarding_completed_at: string | null;
 }
 

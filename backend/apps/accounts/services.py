@@ -92,6 +92,9 @@ PROFILE_FIELDS = {
     "day_end_time",
     "pomodoro_settings",
     "overload_threshold_minutes",
+    "telegram_chat_id",
+    "telegram_morning",
+    "telegram_evening",
 }
 
 
@@ -99,6 +102,9 @@ PROFILE_FIELDS = {
 def profile_update(*, user: User, data: dict[str, Any]) -> UserProfile:
     profile = UserProfile.objects.select_for_update().get(user=user)
     data = {k: v for k, v in data.items() if k in PROFILE_FIELDS}
+    chat = data.get("telegram_chat_id")
+    if chat and UserProfile.objects.filter(telegram_chat_id=chat).exclude(user=user).exists():
+        raise DomainValidationError(details={"telegram_chat_id": ["This chat is linked to another account."]})
     if "timezone" in data:
         _validate_timezone(data["timezone"])
 

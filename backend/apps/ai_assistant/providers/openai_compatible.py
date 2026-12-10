@@ -64,7 +64,7 @@ class OpenAICompatibleProvider:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(  # noqa: S310 - same as above
+            with urllib.request.urlopen(  # noqa: S310  # nosec B310
                 request, timeout=settings.AI_TIMEOUT_S
             ) as response:
                 return json.loads(response.read().decode("utf-8"))

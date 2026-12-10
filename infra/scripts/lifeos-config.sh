@@ -7,8 +7,8 @@ COMPOSE=(docker compose)
 if [ -f "$ROOT/.env" ]; then COMPOSE+=(--env-file "$ROOT/.env"); fi
 COMPOSE+=(-f "$ROOT/infra/compose/docker-compose.yml")
 ENVCTL=(python3 "$ROOT/infra/scripts/lifeos-env.py")
-ADMIN_URL="http://localhost:8000/admin/"
-APP_URL="http://localhost:5173/"
+ADMIN_URL="http://localhost:27341/admin/"
+APP_URL="http://localhost:27340/"
 
 env_get() { "${ENVCTL[@]}" get "$1"; }
 env_set() { "${ENVCTL[@]}" set "$1" "$2"; }

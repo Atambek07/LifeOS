@@ -30,9 +30,15 @@ def notification_create(
     link: str = "",
     reminder: Reminder | None = None,
 ) -> Notification:
-    return Notification.objects.create(
+    n = Notification.objects.create(
         user=user, type=type, message_key=message_key, params=params or {}, link=link, reminder=reminder
     )
+    from apps.notifications import telegram
+    from apps.notifications.tasks import send_telegram
+
+    if telegram.enabled_for(user):
+        transaction.on_commit(lambda: send_telegram.delay(str(n.id)))
+    return n
 
 
 def mark_read(*, user: User, notification: Notification) -> Notification:
@@ -107,7 +113,8 @@ def event_reminders(moment: datetime) -> int:
                 target,
                 remind_at,
                 "event",
-                {"title": ev.title, "start_at": ev.start_at.isoformat(), "minutes": ev.reminder_minutes},
+                {"title": ev.title, "start_at": ev.start_at.isoformat(), "minutes": ev.reminder_minutes}
+                | ({"event_id": str(ev.id)} if ev.id else {"occurrence": ev.occurrence_key}),
                 "/schedule/day",
             )
     return sent
@@ -141,5 +148,9 @@ def habit_reminders(moment: datetime) -> int:
 
 
 def dispatch_due(moment: datetime | None = None) -> int:
+    from apps.notifications.health import mark_reminders_ran
+
     moment = moment or now()
-    return event_reminders(moment) + habit_reminders(moment)
+    sent = event_reminders(moment) + habit_reminders(moment)
+    mark_reminders_ran()
+    return sent

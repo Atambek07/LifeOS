@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     "apps.reviews",
     "apps.wellness",
     "apps.notifications",
+    "apps.prayers",
+    "apps.life",
     "apps.ai_assistant",
     "apps.dashboard",
 ]
@@ -253,11 +255,32 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.ai_assistant.tasks.expire_actions",
         "schedule": 3600.0,
     },
+    "extend-prayers": {
+        "task": "apps.prayers.tasks.extend_prayers",
+        "schedule": 6 * 3600.0,
+    },
+    "plan-exam-preparation": {
+        "task": "apps.life.tasks.plan_preparation_all",
+        "schedule": 6 * 3600.0,
+    },
+    "health-check": {
+        "task": "apps.notifications.tasks.health_check",
+        "schedule": 30 * 60.0,
+    },
+    "telegram-daily-digests": {
+        "task": "apps.notifications.tasks.send_daily_digests",
+        "schedule": 60.0,
+    },
     "purge-old-notifications": {
         "task": "apps.notifications.tasks.purge_old_notifications",
         "schedule": 24 * 3600.0,
     },
 }
+
+# --- Telegram (reminders to the user's chat; empty token = off) ------------------------
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
+# Folder with daily pg_dump files whose age the watchdog checks; empty = no backup check.
+BACKUP_DIR = env("BACKUP_DIR", default="/backups")
 
 # --- AI assistant (SDD §9) ----------------------------------------------------------
 # Disabled unless a provider is configured; the rest of LifeOS never depends on it (NFR-013).
@@ -274,6 +297,8 @@ AI_MONTHLY_TOKEN_LIMIT = env.int("AI_MONTHLY_TOKEN_LIMIT", default=2_000_000)
 # OpenRouter and Ollama go through the OpenAI-compatible provider below.
 OPENROUTER_API_KEY = env("OPENROUTER_API_KEY", default="")
 OPENROUTER_BASE_URL = env("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
+# Speech-to-text for Telegram voice notes (OpenRouter /audio/transcriptions).
+STT_MODEL = env("STT_MODEL", default="openai/whisper-1")
 # Inside Docker the host's Ollama is not on localhost: compose maps host.docker.internal.
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://host.docker.internal:11434/v1")
 # Without a Celery worker (bare-metal dev) the assistant can answer inside the request.

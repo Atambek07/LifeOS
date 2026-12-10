@@ -68,7 +68,7 @@ def get_provider() -> Any:
             api_key=settings.OPENROUTER_API_KEY,
             model=current_model(),
             # OpenRouter uses these to attribute traffic in its dashboard.
-            extra_headers={"HTTP-Referer": "http://localhost:5173", "X-Title": "LifeOS"},
+            extra_headers={"HTTP-Referer": "http://localhost:27340", "X-Title": "LifeOS"},
         )
     if provider == "ollama":
         from apps.ai_assistant.providers.openai_compatible import OpenAICompatibleProvider
@@ -133,7 +133,10 @@ def conversation_create(*, user: User, title: str = "") -> AIConversation:
 
 
 @transaction.atomic
-def send_message(*, user: User, conversation: AIConversation, content: str) -> tuple[AIMessage, AIMessage]:
+def send_message(
+    *, user: User, conversation: AIConversation, content: str, run_inline: bool = False
+) -> tuple[AIMessage, AIMessage]:
+    """run_inline: the caller runs respond() itself (the Telegram bot waits for the answer)."""
     if not settings.AI_ENABLED:
         raise AIProviderUnavailable()
     if not active_scopes(user):
@@ -151,7 +154,9 @@ def send_message(*, user: User, conversation: AIConversation, content: str) -> t
 
     from apps.ai_assistant.tasks import ai_generate_response
 
-    if settings.AI_RUN_INLINE:
+    if run_inline:
+        pass
+    elif settings.AI_RUN_INLINE:
         transaction.on_commit(lambda: respond(answer.id))
     else:
         transaction.on_commit(lambda: ai_generate_response.delay(str(answer.id)))

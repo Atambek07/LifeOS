@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.wellness",
     "apps.notifications",
     "apps.prayers",
+    "apps.life",
     "apps.ai_assistant",
     "apps.dashboard",
 ]
@@ -256,6 +257,10 @@ CELERY_BEAT_SCHEDULE = {
     },
     "extend-prayers": {
         "task": "apps.prayers.tasks.extend_prayers",
+        "schedule": 6 * 3600.0,
+    },
+    "plan-exam-preparation": {
+        "task": "apps.life.tasks.plan_preparation_all",
         "schedule": 6 * 3600.0,
     },
     "health-check": {

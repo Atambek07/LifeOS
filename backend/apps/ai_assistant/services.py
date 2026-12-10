@@ -133,7 +133,10 @@ def conversation_create(*, user: User, title: str = "") -> AIConversation:
 
 
 @transaction.atomic
-def send_message(*, user: User, conversation: AIConversation, content: str) -> tuple[AIMessage, AIMessage]:
+def send_message(
+    *, user: User, conversation: AIConversation, content: str, run_inline: bool = False
+) -> tuple[AIMessage, AIMessage]:
+    """run_inline: the caller runs respond() itself (the Telegram bot waits for the answer)."""
     if not settings.AI_ENABLED:
         raise AIProviderUnavailable()
     if not active_scopes(user):
@@ -151,7 +154,9 @@ def send_message(*, user: User, conversation: AIConversation, content: str) -> t
 
     from apps.ai_assistant.tasks import ai_generate_response
 
-    if settings.AI_RUN_INLINE:
+    if run_inline:
+        pass
+    elif settings.AI_RUN_INLINE:
         transaction.on_commit(lambda: respond(answer.id))
     else:
         transaction.on_commit(lambda: ai_generate_response.delay(str(answer.id)))

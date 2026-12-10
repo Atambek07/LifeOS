@@ -52,4 +52,11 @@ describe('upcomingKeyDates', () => {
     expect(list).toHaveLength(1);
     expect(list[0]!.inDays).toBe(-2);
   });
+
+  it('hides a date that falls inside a longer one', () => {
+    const breakDays = allDay('Каникулы', '2027-01-03T18:00:00Z', '2027-01-10T18:00:00Z');
+    const xmas = allDay('Рождество', '2027-01-06T18:00:00Z', '2027-01-07T18:00:00Z');
+    const list = upcomingKeyDates([xmas, breakDays, exams], '2026-12-10', TZ);
+    expect(list.map((d) => d.event.title)).toEqual(['Каникулы', 'Сессия']);
+  });
 });

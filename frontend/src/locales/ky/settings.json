@@ -16,7 +16,9 @@
     "themeSystem": "Системадагыдай",
     "dayStart": "Күндүн башталышы",
     "dayEnd": "Күндүн аягы",
-    "dayWindowHint": "Бош убакытты эсептөө үчүн колдонулат."
+    "dayWindowHint": "Бош убакытты эсептөө үчүн колдонулат.",
+    "telegramChatId": "Telegram chat ID",
+    "telegramHint": "LifeOS ботуна /start жазыңыз, ал chat ID жиберет. Бош талаа Telegram'ды өчүрөт."
   },
   "weekdays": {
     "1": "Дүйшөмбү",
@@ -46,6 +48,10 @@
     "day": {
       "title": "Жумуш күнү",
       "description": "LifeOS бош убакытты издеген аралык."
+    },
+    "telegram": {
+      "title": "Telegram",
+      "description": "Окуялар тууралуу эскертмелер Telegram'га «Аткарылды» жана «Өткөрүп жибердим» баскычтары менен келет."
     }
   },
   "tabs": {

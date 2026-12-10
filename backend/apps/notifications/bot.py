@@ -1,0 +1,466 @@
+# ruff: noqa: RUF001  (user-facing Cyrillic texts)
+"""Telegram bot menu: day plan, prayers, week stats, tasks, quick capture, profile.
+
+shortcut: menu texts are Russian only (the bot's only user reads Russian); move them to
+per-language dicts like telegram.TEXTS when someone else links a chat.
+"""
+
+from __future__ import annotations
+
+import logging
+import urllib.error
+from datetime import date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+
+from apps.notifications import telegram
+
+log = logging.getLogger(__name__)
+
+TODAY, NEXT, PRAYERS, WEEK, TASKS, PROFILE = (
+    "📅 Сегодня",
+    "⏭ Дальше",
+    "🕌 Намазы",
+    "📊 Неделя",
+    "📥 Задачи",
+    "⚙️ Профиль",
+)
+MENU = {
+    "keyboard": [[TODAY, NEXT], [PRAYERS, WEEK], [TASKS, PROFILE]],
+    "resize_keyboard": True,
+    "is_persistent": True,
+}
+COMMANDS = [
+    {"command": "today", "description": "План на сегодня"},
+    {"command": "next", "description": "Что дальше и свободные окна"},
+    {"command": "namaz", "description": "Намазы сегодня, отметить"},
+    {"command": "week", "description": "Статистика недели"},
+    {"command": "tasks", "description": "Открытые задачи"},
+    {"command": "profile", "description": "Профиль и настройки"},
+]
+PRAYER_PREFIXES = ("Намаз", "Жума")
+STATUS_ICON = {"DONE": "✅", "MISSED": "❌", "CANCELLED": "🚫"}
+WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+LANGS = {"ru": "Русский", "en": "English", "ky": "Кыргызча"}
+AWAIT_TTL = 600  # seconds the bot waits for a new display name
+NET_ERRORS = (telegram.TelegramError, urllib.error.URLError, TimeoutError)
+
+
+# --- helpers ---------------------------------------------------------------------------
+
+
+def _profile(chat_id: Any):
+    from apps.accounts.models import UserProfile
+
+    return UserProfile.objects.select_related("user").filter(telegram_chat_id=str(chat_id)).first()
+
+
+def _tz(profile) -> ZoneInfo:
+    return ZoneInfo(profile.timezone)
+
+
+def _hm(dt: datetime, profile) -> str:
+    return dt.astimezone(_tz(profile)).strftime("%I:%M %p" if profile.time_format == "12h" else "%H:%M")
+
+
+def _today(profile) -> date:
+    return datetime.now(_tz(profile)).date()
+
+
+def _events(profile, first: date, last: date):
+    from apps.schedule.selectors import events_in_range, local_range
+
+    start, end = local_range(profile.user, first, last)
+    return events_in_range(profile.user, start, end, include_cancelled=False)
+
+
+def _is_prayer(title: str) -> bool:
+    return title.startswith(PRAYER_PREFIXES)
+
+
+def _prayer_name(title: str) -> str:
+    return title.split("·")[-1].strip() if "·" in title else title
+
+
+def _send(chat_id: Any, text: str, markup: dict | None = None) -> None:
+    payload: dict[str, Any] = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if markup:
+        payload["reply_markup"] = markup
+    telegram.call("sendMessage", payload, retries=1)
+
+
+def _edit(chat_id: Any, message_id: int, text: str, markup: dict | None) -> None:
+    payload: dict[str, Any] = {"chat_id": chat_id, "message_id": message_id, "text": text}
+    if markup:
+        payload["reply_markup"] = markup
+    try:
+        telegram.call("editMessageText", payload, retries=1)
+    except NET_ERRORS as e:  # "message is not modified" or a flaky network: the data is saved anyway
+        log.warning("edit %s failed: %s", message_id, e)
+
+
+# --- views: each returns (text, inline keyboard or None) --------------------------------
+
+
+def view_today(profile) -> tuple[str, None]:
+    day = _today(profile)
+    items = _events(profile, day, day)
+    lines = [f"📅 {WEEKDAYS[day.weekday()]}, {day:%d.%m}"]
+    for e in (e for e in items if e.all_day):
+        lines.append(f"▫️ {e.title}")
+    now = datetime.now(_tz(profile))
+    for e in (e for e in items if not e.all_day):
+        icon = STATUS_ICON.get(e.status) or ("▶️" if e.start_at <= now < e.end_at else "·")
+        lines.append(f"{icon} {_hm(e.start_at, profile)}–{_hm(e.end_at, profile)} {e.title}")
+    if len(lines) == 1:
+        lines.append("Событий нет — свободный день.")
+    return "\n".join(lines), None
+
+
+def view_next(profile) -> tuple[str, None]:
+    from apps.schedule.selectors import free_time
+
+    now = datetime.now(_tz(profile))
+    day = now.date()
+    items = [e for e in _events(profile, day, day + timedelta(days=1)) if not e.all_day and e.end_at > now]
+    lines = []
+    current = [e for e in items if e.start_at <= now]
+    if current:
+        lines.append("Сейчас: " + ", ".join(f"{e.title} (до {_hm(e.end_at, profile)})" for e in current))
+    upcoming = [e for e in items if e.start_at > now][:4]
+    if upcoming:
+        lines.append("Дальше:")
+        for e in upcoming:
+            when = "завтра " if e.start_at.astimezone(_tz(profile)).date() > day else ""
+            lines.append(f"· {when}{_hm(e.start_at, profile)} {e.title}")
+    windows = [(a, b) for a, b in free_time(profile.user, day).slots if b > now]
+    if windows:
+        lines.append("Свободно сегодня:")
+        for a, b in windows[:4]:
+            a = max(a, now)
+            lines.append(f"· {_hm(a, profile)}–{_hm(b, profile)} ({int((b - a).total_seconds() // 60)} мин)")
+    return "\n".join(lines) or "На сегодня больше ничего нет.", None
+
+
+def view_prayers(profile) -> tuple[str, dict | None]:
+    day = _today(profile)
+    prayers = [e for e in _events(profile, day, day) if _is_prayer(e.title) and e.id]
+    if not prayers:
+        return "Сегодня в расписании нет намазов.", None
+    done = sum(e.status == "DONE" for e in prayers)
+    rows = [
+        [
+            {
+                "text": f"{STATUS_ICON.get(e.status, '⬜')} {_prayer_name(e.title)} "
+                f"· {_hm(e.start_at, profile)}",
+                "callback_data": f"nz:{e.id}",
+            }
+        ]
+        for e in prayers
+    ]
+    return f"🕌 Намазы сегодня: {done}/{len(prayers)}\nНажми, чтобы отметить или снять отметку.", {
+        "inline_keyboard": rows
+    }
+
+
+def view_week(profile) -> tuple[str, None]:
+    today = _today(profile)
+    monday = today - timedelta(days=today.weekday())
+    items = [e for e in _events(profile, monday, today) if _is_prayer(e.title)]
+    lines = ["📊 Неделя: намазы"]
+    total = done = full_days = 0
+    for i in range((today - monday).days + 1):
+        d = monday + timedelta(days=i)
+        day_items = [e for e in items if e.start_at.astimezone(_tz(profile)).date() == d]
+        if not day_items:
+            continue
+        marks = "".join(STATUS_ICON.get(e.status, "⬜") for e in day_items)
+        n = sum(e.status == "DONE" for e in day_items)
+        total, done, full_days = total + len(day_items), done + n, full_days + (n == len(day_items))
+        lines.append(f"{WEEKDAYS[d.weekday()]} {marks} {n}/{len(day_items)}")
+    if total == 0:
+        return "На этой неделе намазов в расписании нет.", None
+    lines.append(f"Итого {done}/{total} ({round(done * 100 / total)}%), полных дней: {full_days}")
+    return "\n".join(lines), None
+
+
+def view_tasks(profile) -> tuple[str, dict | None]:
+    from django.db.models import Case, IntegerField, Value, When
+
+    from apps.tasks.models import OPEN_STATUSES, Task
+
+    rank = Case(
+        When(priority="URGENT", then=Value(0)),
+        When(priority="HIGH", then=Value(1)),
+        When(priority="MEDIUM", then=Value(2)),
+        default=Value(3),
+        output_field=IntegerField(),
+    )
+    qs = Task.objects.filter(user=profile.user, deleted_at__isnull=True, status__in=OPEN_STATUSES)
+    tasks = list(qs.annotate(rank=rank).order_by("rank", "due_at", "created_at")[:10])
+    if not tasks:
+        return "📥 Открытых задач нет.\nНапиши боту любой текст — он станет задачей во входящих.", None
+    rows = [[{"text": f"✅ {t.title[:60]}", "callback_data": f"tk:{t.id}"}] for t in tasks]
+    more = qs.count() - len(tasks)
+    text = "📥 Задачи (нажми, чтобы выполнить)" + (f"\nЕщё {more} — в приложении." if more > 0 else "")
+    return text + "\nЛюбой текст боту = новая задача.", {"inline_keyboard": rows}
+
+
+def view_profile(profile) -> tuple[str, dict]:
+    text = (
+        f"⚙️ Профиль\nИмя: {profile.display_name}\nЯзык: {LANGS.get(profile.language, profile.language)}\n"
+        f"Часовой пояс: {profile.timezone}\n"
+        f"День: {profile.day_start_time:%H:%M}–{profile.day_end_time:%H:%M}"
+    )
+    markup = {
+        "inline_keyboard": [
+            [{"text": "✏️ Изменить имя", "callback_data": "pf:name"}],
+            [
+                {
+                    "text": ("• " if profile.language == code else "") + name,
+                    "callback_data": f"pf:lang:{code}",
+                }
+                for code, name in LANGS.items()
+            ],
+            [
+                {
+                    "text": f"{'✅' if profile.telegram_morning else '⬜'} Утренний план",
+                    "callback_data": "pf:morning",
+                },
+                {
+                    "text": f"{'✅' if profile.telegram_evening else '⬜'} Вечерний итог",
+                    "callback_data": "pf:evening",
+                },
+            ],
+            [{"text": "🔕 Отвязать Telegram", "callback_data": "pf:unlink"}],
+        ]
+    }
+    return text, markup
+
+
+def _open_tasks(profile, limit: int):
+    from apps.tasks.models import OPEN_STATUSES, Task
+
+    order = {"URGENT": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    qs = Task.objects.filter(user=profile.user, deleted_at__isnull=True, status__in=OPEN_STATUSES)
+    return sorted(qs[:200], key=lambda t: (order.get(t.priority, 9), t.created_at))[:limit]
+
+
+def view_morning(profile) -> tuple[str, None]:
+    plan, _ = view_today(profile)
+    lines = [f"☀️ Доброе утро, {profile.display_name}!", plan]
+    top = _open_tasks(profile, 3)
+    if top:
+        lines.append("Главное из задач:")
+        lines += [f"· {t.title}" for t in top]
+    return "\n".join(lines), None
+
+
+def view_evening(profile) -> tuple[str, dict | None]:
+    from apps.tasks.models import Task
+
+    day = _today(profile)
+    now = datetime.now(_tz(profile))
+    prayers = [e for e in _events(profile, day, day) if _is_prayer(e.title) and e.id]
+    done = sum(e.status == "DONE" for e in prayers)
+    start = datetime.combine(day, datetime.min.time(), tzinfo=_tz(profile))
+    finished = Task.objects.filter(user=profile.user, completed_at__gte=start).count()
+    lines = [
+        f"🌙 Итог дня {day:%d.%m}",
+        f"🕌 Намазы: {done}/{len(prayers)}",
+        f"📥 Задач выполнено: {finished}",
+    ]
+    open_ones = [e for e in prayers if e.status == "PLANNED" and e.start_at <= now]
+    markup = None
+    if open_ones:
+        lines.append("Не отмечены — нажми, если прочитал:")
+        markup = {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": f"⬜ {_prayer_name(e.title)} · {_hm(e.start_at, profile)}",
+                        "callback_data": f"nz:{e.id}",
+                    }
+                ]
+                for e in open_ones
+            ]
+        }
+    if profile.telegram_morning:
+        lines.append(f"Завтра в {profile.day_start_time:%H:%M} пришлю план.")
+    lines.append("Спокойной ночи!")
+    return "\n".join(lines), markup
+
+
+def send_digests(moment: datetime | None = None) -> int:
+    """Called every minute: the morning plan at day_start_time, the summary 30 min before day_end_time."""
+    from django.conf import settings
+
+    from apps.accounts.models import UserProfile
+
+    if not settings.TELEGRAM_BOT_TOKEN:
+        return 0
+    sent = 0
+    for profile in UserProfile.objects.select_related("user").exclude(telegram_chat_id=""):
+        now = (moment or datetime.now(ZoneInfo("UTC"))).astimezone(_tz(profile))
+        hm = now.strftime("%H:%M")
+        evening_at = (datetime.combine(now.date(), profile.day_end_time) - timedelta(minutes=30)).strftime(
+            "%H:%M"
+        )
+        for kind, enabled, at, view in (
+            ("morning", profile.telegram_morning, profile.day_start_time.strftime("%H:%M"), view_morning),
+            ("evening", profile.telegram_evening, evening_at, view_evening),
+        ):
+            # cache.add makes it once per day even if the minute task runs twice
+            if (
+                enabled
+                and hm == at
+                and cache.add(f"tg:digest:{kind}:{profile.pk}:{now.date()}", 1, 2 * 86400)
+            ):
+                body, markup = view(profile)
+                try:
+                    _send(profile.telegram_chat_id, body, markup or MENU)
+                    sent += 1
+                except NET_ERRORS as e:
+                    log.warning("digest %s for %s failed: %s", kind, profile.pk, e)
+    return sent
+
+
+VIEWS = {
+    TODAY: view_today,
+    "/today": view_today,
+    NEXT: view_next,
+    "/next": view_next,
+    PRAYERS: view_prayers,
+    "/namaz": view_prayers,
+    WEEK: view_week,
+    "/week": view_week,
+    TASKS: view_tasks,
+    "/tasks": view_tasks,
+    PROFILE: view_profile,
+    "/profile": view_profile,
+}
+
+
+# --- updates --------------------------------------------------------------------------
+
+
+def _await_key(chat_id: Any) -> str:
+    return f"tg:await-name:{chat_id}"
+
+
+def handle_message(msg: dict) -> None:
+    from apps.accounts.services import profile_update
+    from apps.tasks.services import task_create
+
+    chat_id = msg["chat"]["id"]
+    text = str(msg.get("text", "")).strip()
+    profile = _profile(chat_id)
+    if profile is None:
+        _send(chat_id, f"Ваш chat ID: {chat_id}\nВставьте его в LifeOS: Настройки → Профиль → Telegram.")
+        return
+    if text.startswith("/start") or text == "/menu":
+        _send(chat_id, f"Ассалому алейкум, {profile.display_name}! Меню внизу.", MENU)
+        return
+    command = text.split("@")[0]
+    if command in VIEWS:
+        cache.delete(_await_key(chat_id))
+        body, markup = VIEWS[command](profile)
+        _send(chat_id, body, markup or MENU)
+        return
+    if not text:
+        return  # stickers, photos: nothing to do
+    if cache.get(_await_key(chat_id)):
+        cache.delete(_await_key(chat_id))
+        try:
+            profile = profile_update(user=profile.user, data={"display_name": text[:80]})
+        except ValidationError:
+            _send(chat_id, "Не получилось сохранить имя.", MENU)
+            return
+        _send(chat_id, f"Имя изменено: {profile.display_name}", MENU)
+        return
+    task = task_create(user=profile.user, title=text[:300], inbox=True)
+    _send(chat_id, f"📥 Во входящих: {task.title}", MENU)
+
+
+def handle_callback(cb: dict) -> None:
+    from apps.accounts.services import profile_update
+    from apps.schedule.models import Event
+    from apps.schedule.services import event_set_status
+    from apps.tasks.models import Task
+    from apps.tasks.services import task_complete
+
+    msg = cb.get("message") or {}
+    chat_id = str(msg.get("chat", {}).get("id", ""))
+    profile = _profile(chat_id) if chat_id else None
+    parts = str(cb.get("data", "")).split(":")
+    answer, after = "Не удалось отметить", None
+
+    def own_event(event_id: str):
+        return Event.objects.filter(id=event_id, user=profile.user, deleted_at__isnull=True).first()
+
+    if profile is not None and len(parts) >= 2:
+        kind = parts[0]
+        if kind == "ev" and len(parts) == 3 and parts[2] in ("DONE", "MISSED"):
+            event = own_event(parts[1])
+            if event is not None:
+                event_set_status(user=profile.user, event=event, status=parts[2])
+                answer = "✅ Отмечено: выполнено" if parts[2] == "DONE" else "❌ Отмечено: пропущено"
+                after = (f"{msg.get('text', '')}\n{answer}", None)  # text without buttons
+        elif kind == "nz":
+            event = own_event(parts[1])
+            if event is not None:
+                new = "PLANNED" if event.status == "DONE" else "DONE"
+                event_set_status(user=profile.user, event=event, status=new)
+                answer = "✅ Выполнено" if new == "DONE" else "Отметка снята"
+                after = view_prayers(profile)
+        elif kind == "tk":
+            task = Task.objects.filter(id=parts[1], user=profile.user, deleted_at__isnull=True).first()
+            if task is not None:
+                task_complete(user=profile.user, task=task)
+                answer, after = f"✅ {task.title[:40]}", view_tasks(profile)
+        elif parts == ["pf", "name"]:
+            cache.set(_await_key(chat_id), 1, AWAIT_TTL)
+            answer = "Напиши новое имя одним сообщением"
+        elif kind == "pf" and len(parts) == 3 and parts[1] == "lang" and parts[2] in LANGS:
+            profile = profile_update(user=profile.user, data={"language": parts[2]})
+            answer, after = f"Язык: {LANGS[parts[2]]}", view_profile(profile)
+        elif kind == "pf" and parts[1] in ("morning", "evening") and len(parts) == 2:
+            field = f"telegram_{parts[1]}"
+            profile = profile_update(user=profile.user, data={field: not getattr(profile, field)})
+            on = getattr(profile, field)
+            answer = ("Утренний план" if parts[1] == "morning" else "Вечерний итог") + (
+                " включён" if on else " выключен"
+            )
+            after = view_profile(profile)
+        elif kind == "sn":
+            from apps.notifications.models import Notification
+            from apps.notifications.tasks import send_telegram
+
+            n = Notification.objects.filter(id=parts[1], user=profile.user).first()
+            if n is not None:
+                send_telegram.apply_async((str(n.id),), countdown=600)
+                answer = "Напомню через 10 минут"
+                after = (f"{msg.get('text', '')}\n⏰ Отложено на 10 минут", None)
+        elif parts == ["pf", "unlink"]:
+            profile_update(user=profile.user, data={"telegram_chat_id": ""})
+            answer = "Telegram отвязан"
+            after = ("🔕 Telegram отвязан. Напоминаний больше не будет. /start — снова узнать chat ID.", None)
+
+    # answer first: it stops the button spinner; the change is already saved either way
+    telegram.call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": answer}, retries=1)
+    if after is not None and msg.get("message_id"):
+        _edit(chat_id, msg["message_id"], after[0], after[1])
+
+
+def handle_update(update: dict) -> None:
+    if update.get("message"):
+        handle_message(update["message"])
+    elif update.get("callback_query"):
+        handle_callback(update["callback_query"])
+
+
+def setup_commands() -> None:
+    telegram.call("setMyCommands", {"commands": COMMANDS}, retries=1)

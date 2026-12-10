@@ -1,0 +1,247 @@
+# ruff: noqa: RUF001  (Cyrillic test data)
+from datetime import timedelta
+
+import pytest
+
+from apps.notifications import bot, telegram
+from apps.notifications.services import notification_create
+from apps.schedule.models import Event, EventStatus
+from common.time import now
+
+CHAT = "555001"
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        telegram, "call", lambda method, payload, timeout=10, retries=0: sent.append((method, payload))
+    )
+    return sent
+
+
+@pytest.fixture
+def linked(user, settings):
+    settings.TELEGRAM_BOT_TOKEN = "test-token"
+    user.profile.telegram_chat_id = CHAT
+    user.profile.save()
+    return user
+
+
+def make_event(user):
+    start = now() + timedelta(minutes=5)
+    return Event.objects.create(
+        user=user,
+        title="Намаз · Зухр",
+        timezone="Asia/Bishkek",
+        start_at=start,
+        end_at=start + timedelta(minutes=25),
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reminder_is_sent_with_buttons(linked, calls):
+    ev = make_event(linked)
+    notification_create(
+        user=linked,
+        type="REMINDER",
+        message_key="event",
+        params={
+            "title": ev.title,
+            "start_at": "2026-12-11T06:55:00+00:00",
+            "minutes": 5,
+            "event_id": str(ev.id),
+        },
+    )
+    [(method, payload)] = calls
+    assert method == "sendMessage"
+    assert payload["chat_id"] == CHAT
+    assert payload["text"] == "⏰ «Намаз · Зухр» в 12:55"  # local Bishkek time, 24h
+    buttons = payload["reply_markup"]["inline_keyboard"][0]
+    assert [b["callback_data"] for b in buttons] == [f"ev:{ev.id}:DONE", f"ev:{ev.id}:MISSED"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nothing_sent_without_chat_id(user, calls, settings):
+    settings.TELEGRAM_BOT_TOKEN = "test-token"
+    notification_create(user=user, type="REVIEW_DUE", message_key="reviewDue")
+    assert calls == []
+
+
+@pytest.mark.django_db
+def test_button_marks_own_event_done(linked, calls):
+    ev = make_event(linked)
+    message = {"message_id": 7, "chat": {"id": int(CHAT)}, "text": "⏰"}
+    bot.handle_update({"callback_query": {"id": "cb1", "data": f"ev:{ev.id}:DONE", "message": message}})
+    ev.refresh_from_db()
+    assert ev.status == EventStatus.DONE
+    assert [m for m, _ in calls] == ["answerCallbackQuery", "editMessageText"]
+
+
+@pytest.mark.django_db
+def test_button_from_other_chat_changes_nothing(linked, calls):
+    ev = make_event(linked)
+    message = {"message_id": 7, "chat": {"id": 999}}
+    bot.handle_update({"callback_query": {"id": "cb2", "data": f"ev:{ev.id}:DONE", "message": message}})
+    ev.refresh_from_db()
+    assert ev.status == EventStatus.PLANNED
+    assert calls == [("answerCallbackQuery", {"callback_query_id": "cb2", "text": "Не удалось отметить"})]
+
+
+@pytest.mark.django_db
+def test_start_tells_chat_id(calls):
+    bot.handle_update({"message": {"text": "/start", "chat": {"id": 4242}}})
+    [(method, payload)] = calls
+    assert method == "sendMessage"
+    assert "4242" in payload["text"]
+
+
+@pytest.mark.django_db
+def test_profile_rejects_non_numeric_chat_id(api_client):
+    assert api_client.patch("/api/v1/profile/", {"telegram_chat_id": "@me"}, format="json").status_code == 400
+    assert api_client.patch("/api/v1/profile/", {"telegram_chat_id": CHAT}, format="json").status_code == 200
+
+
+def msg(text, chat=CHAT):
+    return {"message": {"text": text, "chat": {"id": int(chat)}, "message_id": 1}}
+
+
+def press(data, chat=CHAT):
+    return {
+        "callback_query": {"id": "cb", "data": data, "message": {"message_id": 9, "chat": {"id": int(chat)}}}
+    }
+
+
+def today_event(user, title, hour, status="PLANNED"):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Bishkek")
+    start = datetime.combine(datetime.now(tz).date(), time(hour), tzinfo=tz)
+    return Event.objects.create(
+        user=user,
+        title=title,
+        timezone="Asia/Bishkek",
+        start_at=start,
+        end_at=start + timedelta(minutes=10),
+        status=status,
+    )
+
+
+@pytest.mark.django_db
+def test_linked_start_shows_menu(linked, calls):
+    bot.handle_update(msg("/start"))
+    [(_, payload)] = calls
+    assert payload["reply_markup"] == bot.MENU
+
+
+@pytest.mark.django_db
+def test_free_text_becomes_inbox_task(linked, calls):
+    from apps.tasks.models import Task
+
+    bot.handle_update(msg("Купить тетрадь"))
+    task = Task.objects.get(user=linked)
+    assert task.title == "Купить тетрадь"
+    assert task.triaged_at is None  # inbox
+    assert "Во входящих" in calls[0][1]["text"]
+
+
+@pytest.mark.django_db
+def test_prayers_view_and_toggle(linked, calls):
+    fajr = today_event(linked, "Намаз · Фаджр", 7, status="DONE")
+    today_event(linked, "Намаз · Зухр", 13)
+    today_event(linked, "Прогулка", 15)  # not a prayer
+    text, markup = bot.view_prayers(linked.profile)
+    assert text.startswith("🕌 Намазы сегодня: 1/2")
+    assert [row[0]["text"][:1] for row in markup["inline_keyboard"]] == ["✅", "⬜"]
+    bot.handle_update(press(f"nz:{fajr.id}"))
+    fajr.refresh_from_db()
+    assert fajr.status == "PLANNED"  # second tap removes the mark
+    assert [m for m, _ in calls] == ["answerCallbackQuery", "editMessageText"]
+
+
+@pytest.mark.django_db
+def test_week_counts_prayers(linked):
+    today_event(linked, "Намаз · Фаджр", 7, status="DONE")
+    today_event(linked, "Намаз · Зухр", 13, status="MISSED")
+    text, _ = bot.view_week(linked.profile)
+    assert "Итого 1/2 (50%)" in text
+
+
+@pytest.mark.django_db
+def test_task_button_completes(linked, calls):
+    from apps.tasks.services import task_create
+
+    task = task_create(user=linked, title="Лаба 5")
+    bot.handle_update(press(f"tk:{task.id}"))
+    task.refresh_from_db()
+    assert task.status == "COMPLETED"
+
+
+@pytest.mark.django_db
+def test_profile_name_language_unlink(linked, calls):
+    bot.handle_update(press("pf:name"))
+    bot.handle_update(msg("Атамбек"))
+    linked.profile.refresh_from_db()
+    assert linked.profile.display_name == "Атамбек"
+    bot.handle_update(press("pf:lang:en"))
+    linked.profile.refresh_from_db()
+    assert linked.profile.language == "en"
+    bot.handle_update(press("pf:unlink"))
+    linked.profile.refresh_from_db()
+    assert linked.profile.telegram_chat_id == ""
+
+
+@pytest.mark.django_db
+def test_other_chat_cannot_complete_task(linked, calls):
+    from apps.tasks.services import task_create
+
+    task = task_create(user=linked, title="Чужая")
+    bot.handle_update(press(f"tk:{task.id}", chat="999"))
+    task.refresh_from_db()
+    assert task.status == "TODO"
+
+
+@pytest.mark.django_db
+def test_morning_digest_once_at_day_start(linked, calls, settings):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    from django.core.cache import cache
+
+    cache.clear()
+    tz = ZoneInfo("Asia/Bishkek")
+    at = datetime.combine(datetime.now(tz).date(), time(7, 0), tzinfo=tz)
+    assert bot.send_digests(at) == 1
+    assert bot.send_digests(at) == 0  # same minute again: no duplicate
+    assert "Доброе утро" in calls[0][1]["text"]
+    assert bot.send_digests(at + timedelta(minutes=1)) == 0
+
+
+@pytest.mark.django_db
+def test_evening_lists_unmarked_prayers(linked):
+    today_event(linked, "Намаз · Фаджр", 7, status="DONE")
+    zuhr = today_event(linked, "Намаз · Зухр", 0)  # already passed, not marked
+    text, markup = bot.view_evening(linked.profile)
+    assert "Намазы: 1/2" in text
+    assert markup["inline_keyboard"][0][0]["callback_data"] == f"nz:{zuhr.id}"
+
+
+@pytest.mark.django_db
+def test_toggle_morning_digest(linked, calls):
+    bot.handle_update(press("pf:morning"))
+    linked.profile.refresh_from_db()
+    assert linked.profile.telegram_morning is False
+
+
+@pytest.mark.django_db
+def test_snooze_resends_in_10_minutes(linked, calls, monkeypatch):
+    from apps.notifications import tasks
+
+    scheduled = []
+    monkeypatch.setattr(
+        tasks.send_telegram, "apply_async", lambda args, countdown: scheduled.append((args, countdown))
+    )
+    n = notification_create(user=linked, type="REMINDER", message_key="reviewDue")
+    bot.handle_update(press(f"sn:{n.id}"))
+    assert scheduled == [((str(n.id),), 600)]

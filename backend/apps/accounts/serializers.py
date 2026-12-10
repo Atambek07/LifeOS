@@ -62,6 +62,9 @@ class ProfileSerializer(serializers.ModelSerializer):
             "day_end_time",
             "pomodoro_settings",
             "overload_threshold_minutes",
+            "telegram_chat_id",
+            "telegram_morning",
+            "telegram_evening",
             "onboarding_completed_at",
         ]
         read_only_fields = ["avatar", "onboarding_completed_at"]

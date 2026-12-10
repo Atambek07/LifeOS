@@ -253,11 +253,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.ai_assistant.tasks.expire_actions",
         "schedule": 3600.0,
     },
+    "telegram-daily-digests": {
+        "task": "apps.notifications.tasks.send_daily_digests",
+        "schedule": 60.0,
+    },
     "purge-old-notifications": {
         "task": "apps.notifications.tasks.purge_old_notifications",
         "schedule": 24 * 3600.0,
     },
 }
+
+# --- Telegram (reminders to the user's chat; empty token = off) ------------------------
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
 
 # --- AI assistant (SDD §9) ----------------------------------------------------------
 # Disabled unless a provider is configured; the rest of LifeOS never depends on it (NFR-013).

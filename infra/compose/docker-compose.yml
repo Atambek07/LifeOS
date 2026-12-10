@@ -21,6 +21,8 @@ x-backend-env: &backend-env
   OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
   # The host's Ollama is reachable through host.docker.internal (see extra_hosts below).
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+  # Telegram bot for reminders (empty = off). Create it with @BotFather.
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
 
 # Containers come back after a reboot; the desktop autostart runs `compose up -d` as well.
 x-backend-extra: &backend-extra
@@ -97,6 +99,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+
+  telegram:
+    <<: *backend-extra
+    build: *backend-build
+    image: *backend-image
+    environment: *backend-env
+    command: python manage.py telegram_bot
+    volumes: ["../../backend:/app"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
 
   beat:
     <<: *backend-extra

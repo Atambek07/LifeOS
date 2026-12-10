@@ -92,6 +92,9 @@ PROFILE_FIELDS = {
     "day_end_time",
     "pomodoro_settings",
     "overload_threshold_minutes",
+    "telegram_chat_id",
+    "telegram_morning",
+    "telegram_evening",
 }
 
 

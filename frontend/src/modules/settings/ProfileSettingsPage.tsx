@@ -8,6 +8,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Send,
   Sun,
   SunMedium,
   Sunrise,
@@ -50,6 +51,10 @@ const schema = z
     theme: z.enum(['light', 'dark', 'system']),
     day_start_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
     day_end_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+    telegram_chat_id: z
+      .string()
+      .trim()
+      .regex(/^(-?\d{1,20})?$/),
   })
   .refine((v) => v.day_end_time.slice(0, 5) > v.day_start_time.slice(0, 5), {
     path: ['day_end_time'],
@@ -72,6 +77,7 @@ function toValues(p: Profile): Values {
     theme: p.theme,
     day_start_time: p.day_start_time.slice(0, 5),
     day_end_time: p.day_end_time.slice(0, 5),
+    telegram_chat_id: p.telegram_chat_id ?? '',
   };
 }
 
@@ -224,6 +230,19 @@ export default function ProfileSettingsPage() {
             {...register('day_end_time')}
           />
         </div>,
+      )}
+
+      {section(
+        <Send size={19} />,
+        'telegram',
+        <TextField
+          label={t('profile.telegramChatId')}
+          inputMode="numeric"
+          placeholder="123456789"
+          hint={t('profile.telegramHint')}
+          error={err('telegram_chat_id')}
+          {...register('telegram_chat_id')}
+        />,
       )}
 
       <div className={[styles.saveBar, isDirty ? styles.saveBarActive : ''].join(' ')}>

@@ -23,5 +23,6 @@ CELERY_TASK_ALWAYS_EAGER = True
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 LOGGING["root"]["level"] = "WARNING"
 
+TELEGRAM_BOT_TOKEN = ""
 AI_ENABLED = True
 AI_PROVIDER = "fake"  # deterministic scripted provider, never calls the network

@@ -16,7 +16,9 @@
     "themeSystem": "Как в системе",
     "dayStart": "Начало дня",
     "dayEnd": "Конец дня",
-    "dayWindowHint": "Используется для расчёта свободного времени."
+    "dayWindowHint": "Используется для расчёта свободного времени.",
+    "telegramChatId": "Chat ID в Telegram",
+    "telegramHint": "Напишите боту LifeOS /start, он пришлёт ваш chat ID. Пустое поле отключает Telegram."
   },
   "weekdays": {
     "1": "Понедельник",
@@ -46,6 +48,10 @@
     "day": {
       "title": "Рабочий день",
       "description": "Окно, в котором LifeOS ищет свободное время."
+    },
+    "telegram": {
+      "title": "Telegram",
+      "description": "Напоминания о событиях и намазах приходят в Telegram, с кнопками «Выполнено» и «Пропустил»."
     }
   },
   "tabs": {

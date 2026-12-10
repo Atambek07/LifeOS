@@ -18,10 +18,3 @@ export function placeOnWindow(
   const span = to - from;
   return { left: ((a - from) / span) * 100, width: ((b - a) / span) * 100 };
 }
-
-/** Whole days from `today` to `day` (both YYYY-MM-DD, local calendar dates). */
-export function daysUntil(today: string, day: string): number {
-  return Math.round(
-    (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
-  );
-}

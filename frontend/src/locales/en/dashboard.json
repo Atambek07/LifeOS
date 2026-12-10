@@ -41,6 +41,13 @@
     "focus": {
       "title": "Day stats",
       "empty": "How much time went into deep work."
+    },
+    "keyDates": {
+      "title": "Key dates",
+      "none": "No key dates in the next two months",
+      "days": "days",
+      "today": "today",
+      "ongoing": "now"
     }
   },
   "day": {

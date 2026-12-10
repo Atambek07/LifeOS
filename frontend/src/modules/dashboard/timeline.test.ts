@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { daysUntil, placeOnWindow, toMinutes } from './timeline';
+import { placeOnWindow, toMinutes } from './timeline';
 
 describe('placeOnWindow', () => {
   const from = toMinutes('07:00');
@@ -19,12 +19,5 @@ describe('placeOnWindow', () => {
       width: (60 / 960) * 100,
     });
     expect(placeOnWindow(toMinutes('23:30'), toMinutes('23:50'), from, to)).toBeNull();
-  });
-});
-
-describe('daysUntil', () => {
-  it('counts calendar days', () => {
-    expect(daysUntil('2026-12-10', '2027-01-11')).toBe(32);
-    expect(daysUntil('2026-12-10', '2026-12-10')).toBe(0);
   });
 });

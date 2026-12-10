@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Brain,
   CalendarDays,
+  CalendarRange,
   CircleCheck,
   Flame,
   Hourglass,
@@ -19,15 +20,16 @@ import { Link, useNavigate } from 'react-router';
 import { TIME_TYPE_META } from '@/modules/planning/meta';
 import { HabitTodayRow } from '@/modules/habits/HabitToday';
 import { TaskRow } from '@/modules/tasks/TaskRow';
-import { dashboardApi, keys } from '@/shared/api/planning';
+import { dashboardApi, keys, scheduleApi } from '@/shared/api/planning';
 import type { DashboardData } from '@/shared/api/types';
 import { CountUp } from '@/shared/components/motion';
 import { riseChild, staggerParent } from '@/shared/components/motion-utils';
 import { Badge, IconTile } from '@/shared/components/ui';
-import { useNow, usePrefs } from '@/shared/hooks/usePrefs';
-import { formatTime } from '@/shared/utils/datetime';
+import { useNow, usePrefs, useToday } from '@/shared/hooks/usePrefs';
+import { addDays, formatKey, formatTime } from '@/shared/utils/datetime';
 
 import { DayTimeline } from './DayTimeline';
+import { upcomingKeyDates } from './keyDates';
 import styles from './dashboard.module.css';
 
 const TASK_LIMIT = 5;
@@ -126,6 +128,14 @@ export function DayWidgets() {
             action={t('openSchedule')}
           >
             <FreeTime data={d} />
+          </Widget>
+          <Widget
+            icon={CalendarRange}
+            title={t('widgets.keyDates.title')}
+            to="/schedule/month"
+            action={t('openSchedule')}
+          >
+            <KeyDates />
           </Widget>
           <Widget
             icon={Brain}
@@ -351,5 +361,58 @@ function Stats({ data }: { data: DashboardData }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+const KEY_DATES_AHEAD = 60;
+
+/** Countdown to the next all-day dates: module week, exams, holidays. */
+function KeyDates() {
+  const { t } = useTranslation('dashboard');
+  const prefs = usePrefs();
+  const today = useToday();
+  const until = addDays(today, KEY_DATES_AHEAD);
+  const range = useQuery({
+    queryKey: keys.eventRange(today, until),
+    queryFn: () => scheduleApi.range(today, until),
+  });
+  const list = upcomingKeyDates(range.data ?? [], today, prefs.timezone);
+  if (!list.length) {
+    return (
+      <div className={styles.emptyBlock}>
+        <p>{t('widgets.keyDates.none')}</p>
+      </div>
+    );
+  }
+  const short = (key: string) => formatKey(key, prefs.language, { day: 'numeric', month: 'short' });
+  return (
+    <ul className={styles.keyDates}>
+      {list.map((d) => (
+        <li
+          key={`${d.event.title}-${d.start}`}
+          style={{ ['--c' as string]: d.event.color ?? TIME_TYPE_META[d.event.time_type].color }}
+        >
+          <span className={styles.keyCount}>
+            {d.inDays > 0 ? (
+              <>
+                <b>{d.inDays}</b>
+                <small>{t('widgets.keyDates.days')}</small>
+              </>
+            ) : (
+              <small>
+                {d.inDays === 0 ? t('widgets.keyDates.today') : t('widgets.keyDates.ongoing')}
+              </small>
+            )}
+          </span>
+          <span className={styles.keyText}>
+            <strong>{d.event.title}</strong>
+            <small>
+              {short(d.start)}
+              {d.end !== d.start ? ` – ${short(d.end)}` : ''}
+            </small>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

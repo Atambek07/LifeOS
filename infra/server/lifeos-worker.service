@@ -1,0 +1,16 @@
+[Unit]
+Description=LifeOS Celery worker with beat (reminders, digests, prayers, watchdog)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/lifeos/backend
+EnvironmentFile=/home/ubuntu/lifeos/.env
+# one process runs the worker and the beat scheduler: saves ~100 MB on a 1 GB box
+ExecStart=/home/ubuntu/lifeos/backend/.venv/bin/celery -A config worker -B -Q default,ai,reports -c 1 -l info --schedule /home/ubuntu/lifeos/celerybeat-schedule
+Restart=always
+RestartSec=5
+MemoryMax=350M
+
+[Install]
+WantedBy=multi-user.target

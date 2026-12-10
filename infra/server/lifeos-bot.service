@@ -1,0 +1,15 @@
+[Unit]
+Description=LifeOS Telegram bot (long polling)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/lifeos/backend
+EnvironmentFile=/home/ubuntu/lifeos/.env
+ExecStart=/home/ubuntu/lifeos/backend/.venv/bin/python manage.py telegram_bot
+Restart=always
+RestartSec=5
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

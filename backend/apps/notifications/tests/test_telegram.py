@@ -438,3 +438,54 @@ def test_sunday_choice_is_for_next_week():
 
     assert focus_week_start(date(2026, 12, 13)) == date(2026, 12, 14)  # Sunday -> next Monday
     assert focus_week_start(date(2026, 12, 16)) == date(2026, 12, 14)  # Wednesday -> this Monday
+
+
+def block(user, title, days_from_today, hhmm, minutes=30, status="PLANNED", time_type="PERSONAL"):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Bishkek")
+    d = datetime.now(tz).date() + timedelta(days=days_from_today)
+    start = datetime.combine(d, time.fromisoformat(hhmm), tzinfo=tz)
+    return Event.objects.create(
+        user=user,
+        title=title,
+        timezone="Asia/Bishkek",
+        time_type=time_type,
+        start_at=start,
+        end_at=start + timedelta(minutes=minutes),
+        status=status,
+    )
+
+
+@pytest.mark.django_db
+def test_review_offers_changes_for_a_weak_kind(linked):
+    from apps.notifications import review
+
+    for ago in (1, 2, 3):
+        block(linked, "English · разговор", -ago, "07:40", status="MISSED")
+    block(linked, "English · дневник", -4, "07:40", status="DONE")
+    block(linked, "Чтение", -1, "22:15", status="DONE")
+    text, markup = review.view_review(linked.profile)
+    assert "🗣 English: 1/4 (25%)" in text
+    assert "📖 Чтение: 1/1 (100%)" in text
+    english = bot.kind_of("English")
+    assert [b["callback_data"] for b in markup["inline_keyboard"][0]] == [
+        f"ad:{english}:move",
+        f"ad:{english}:short",
+    ]
+
+
+@pytest.mark.django_db
+def test_adapt_moves_to_a_free_evening_slot_and_shortens(linked, calls):
+    from apps.notifications import review
+
+    english = bot.kind_of("English")
+    e = block(linked, "English · разговор", 2, "07:40")
+    block(linked, "Домашка", 2, "18:00", minutes=60, time_type="FOCUS")  # busy at 18:00
+    bot.handle_update(press(f"ad:{english}:move"))
+    e.refresh_from_db()
+    assert e.start_at.astimezone(bot._tz(linked.profile)).strftime("%H:%M") == "19:00"
+    assert review.adapt(linked.profile, english, "short") == 1
+    e.refresh_from_db()
+    assert e.end_at - e.start_at == timedelta(minutes=15)

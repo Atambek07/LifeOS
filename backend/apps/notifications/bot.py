@@ -37,6 +37,7 @@ MENU = {
 COMMANDS = [
     {"command": "now", "description": "Что делать прямо сейчас"},
     {"command": "focus", "description": "Проект недели"},
+    {"command": "review", "description": "Обзор недели и подстройка"},
     {"command": "today", "description": "План на сегодня"},
     {"command": "next", "description": "Что дальше и свободные окна"},
     {"command": "namaz", "description": "Намазы сегодня, отметить"},
@@ -376,6 +377,7 @@ def send_digests(moment: datetime | None = None) -> int:
         for kind, enabled, at, view in (
             ("morning", profile.telegram_morning, profile.day_start_time.strftime("%H:%M"), view_morning),
             ("evening", profile.telegram_evening, evening_at, view_evening),
+            ("review", profile.telegram_evening and now.weekday() == 6, REVIEW_AT, _review),
         ):
             # cache.add makes it once per day even if the minute task runs twice
             if (
@@ -387,7 +389,7 @@ def send_digests(moment: datetime | None = None) -> int:
                 try:
                     _send(profile.telegram_chat_id, body, markup or MENU)
                     sent += 1
-                    if kind == "evening" and now.weekday() == 6:
+                    if kind == "review":  # the week's project comes right after the review
                         focus_body, focus_markup = view_focus(profile)
                         _send(profile.telegram_chat_id, focus_body, focus_markup or MENU)
                 except NET_ERRORS as e:
@@ -404,6 +406,13 @@ QUICK = [
     "💧 Вода и разминка шеи и спины",
 ]
 DEEP_MINUTES = 25  # a free window this long gets a real task
+REVIEW_AT = "20:00"  # Sunday, matches the "Недельный обзор" block
+
+
+def _review(profile):
+    from apps.notifications.review import view_review
+
+    return view_review(profile)
 
 
 def _focus(profile):
@@ -499,6 +508,7 @@ VIEWS = {
     NOW: view_now,
     "/now": view_now,
     "/focus": view_focus,
+    "/review": lambda profile: _review(profile),
     TODAY: view_today,
     "/today": view_today,
     NEXT: view_next,
@@ -654,6 +664,15 @@ def handle_callback(cb: dict) -> None:
             if task is not None and task.status != "COMPLETED":
                 task_complete(user=profile.user, task=task)
                 answer, after = f"✅ {task.title[:40]}", view_tasks(profile)
+        elif kind == "ad" and len(parts) == 3 and parts[1].isdigit() and parts[2] in ("move", "short"):
+            from apps.notifications.review import adapt
+
+            k = int(parts[1])
+            if 0 < k < len(KINDS):
+                n = adapt(profile, k, parts[2])
+                what = "на вечер" if parts[2] == "move" else "короче"
+                answer = f"{KINDS[k][1]}: {n} блоков {what}" if n else "Нечего менять"
+                after = (f"{msg.get('text', '')}\n✔️ {KINDS[k][1]} — {what}: изменено {n}", None)
         elif kind == "nw" and parts[1].isdigit():
             answer, after = "🔄", view_now(profile, skip=int(parts[1]))
         elif kind == "fc":

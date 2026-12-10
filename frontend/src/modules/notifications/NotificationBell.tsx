@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
@@ -20,6 +21,19 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // The panel is portalled to <body>: the sidebar scrolls and has a backdrop filter, which clip it.
+  const [pos, setPos] = useState<CSSProperties>({});
+  const toggle = () => {
+    const r = box.current?.getBoundingClientRect();
+    if (r)
+      setPos(
+        align === 'right'
+          ? { top: r.bottom + 6, right: window.innerWidth - r.right }
+          : { top: r.bottom + 6, left: r.left },
+      );
+    setOpen((v) => !v);
+  };
   const unread = useQuery({
     queryKey: [...insightKeys.notifications, 'unread'],
     queryFn: notificationsApi.unread,
@@ -37,14 +51,21 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!box.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    // A fixed panel would drift away from the bell, so it closes instead.
+    const close = () => setOpen(false);
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close);
     };
   }, [open]);
 
@@ -73,7 +94,7 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
       <button
         type="button"
         className={styles.bell}
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         aria-label={count ? t('labelUnread', { count }) : t('label')}
         aria-expanded={open}
       >
@@ -101,46 +122,50 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
           ) : null}
         </AnimatePresence>
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            className={styles.panel}
-            data-align={align}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            role="dialog"
-            aria-label={t('label')}
-          >
-            <div className={styles.head}>
-              <strong>{t('label')}</strong>
-              {count ? (
-                <button type="button" onClick={() => readAll.mutate()}>
-                  <CheckCheck size={14} /> {t('readAll')}
-                </button>
-              ) : null}
-            </div>
-            {list.data?.results.length ? (
-              <ul>
-                {list.data.results.map((n) => (
-                  <li key={n.id}>
-                    <button
-                      type="button"
-                      onClick={() => openItem(n)}
-                      data-unread={!n.read_at || undefined}
-                    >
-                      <span>{text(n)}</span>
-                      <small>{formatTime(new Date(n.created_at), prefs)}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.empty}>{list.isLoading ? '…' : t('empty')}</p>
-            )}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              ref={panel}
+              className={styles.panel}
+              style={pos}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              role="dialog"
+              aria-label={t('label')}
+            >
+              <div className={styles.head}>
+                <strong>{t('label')}</strong>
+                {count ? (
+                  <button type="button" onClick={() => readAll.mutate()}>
+                    <CheckCheck size={14} /> {t('readAll')}
+                  </button>
+                ) : null}
+              </div>
+              {list.data?.results.length ? (
+                <ul>
+                  {list.data.results.map((n) => (
+                    <li key={n.id}>
+                      <button
+                        type="button"
+                        onClick={() => openItem(n)}
+                        data-unread={!n.read_at || undefined}
+                      >
+                        <span>{text(n)}</span>
+                        <small>{formatTime(new Date(n.created_at), prefs)}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.empty}>{list.isLoading ? '…' : t('empty')}</p>
+              )}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 }

@@ -1,13 +1,14 @@
 /*
  * LifeOS design tokens. Light is the primary theme, dark the alternative (PRD §15).
- * Calm neutrals, one indigo accent, a brand gradient used sparingly.
+ * Calm ink neutrals, one indigo accent, no hue gradients: richness lives in content
+ * (charts, the day ring, schedule blocks), the chrome stays quiet.
  */
 :root {
   --font-sans:
     'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
   --font-feature: 'cv11', 'ss01', 'ss03';
-  --font-display: 'Unbounded Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Inter Variable', Inter, system-ui, sans-serif;
 
   --radius-xs: 6px;
   --radius-sm: 8px;
@@ -32,7 +33,7 @@
 
   /* Light */
   --color-bg: #f5f6fa;
-  --color-bg-accent: radial-gradient(1200px 600px at 100% -10%, #eef0ff 0%, transparent 60%);
+  --color-bg-accent: none;
   --color-surface: #ffffff;
   --color-surface-2: #f2f3f8;
   --color-surface-3: #e9ebf3;
@@ -52,19 +53,21 @@
   --color-warning: #b45309;
   --color-warning-soft: #fdf3e3;
   --color-focus: #6d67f0;
-  --gradient-brand: linear-gradient(135deg, #5650e6 0%, #8b5cf6 55%, #d946ef 100%);
-  --gradient-panel: linear-gradient(160deg, #1d1a4d 0%, #3b2a8c 55%, #6d28d9 100%);
+  /* Legacy names kept for existing call sites: both are now solid fills. */
+  --gradient-brand: var(--color-primary);
+  /* Hero panels: deep ink with white text in both themes */
+  --gradient-panel: #17181f;
   --shadow-xs: 0 1px 2px rgb(18 20 28 / 5%);
   --shadow-sm: 0 1px 2px rgb(18 20 28 / 4%), 0 2px 6px rgb(18 20 28 / 5%);
   --shadow-md: 0 2px 4px rgb(18 20 28 / 4%), 0 10px 24px -6px rgb(18 20 28 / 10%);
-  --shadow-lg: 0 24px 60px -20px rgb(40 30 120 / 35%);
+  --shadow-lg: 0 24px 60px -20px rgb(18 20 28 / 25%);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --color-bg: #0b0c11;
-    --color-bg-accent: radial-gradient(1200px 600px at 100% -10%, #1b1840 0%, transparent 60%);
+    --color-bg-accent: none;
     --color-surface: #13151d;
     --color-surface-2: #1a1d27;
     --color-surface-3: #232735;
@@ -84,6 +87,7 @@
     --color-warning: #f3b660;
     --color-warning-soft: #33250f;
     --color-focus: #aaa7ff;
+    --gradient-panel: #1a1d27;
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
     --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 60%);
@@ -94,7 +98,7 @@
 
 :root[data-theme='dark'] {
   --color-bg: #0b0c11;
-  --color-bg-accent: radial-gradient(1200px 600px at 100% -10%, #1b1840 0%, transparent 60%);
+  --color-bg-accent: none;
   --color-surface: #13151d;
   --color-surface-2: #1a1d27;
   --color-surface-3: #232735;
@@ -114,6 +118,7 @@
   --color-warning: #f3b660;
   --color-warning-soft: #33250f;
   --color-focus: #aaa7ff;
+  --gradient-panel: #1a1d27;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 60%);
@@ -154,17 +159,17 @@ h3,
 h4 {
   margin: 0;
   line-height: 1.2;
-  letter-spacing: -0.022em;
-  font-weight: 650;
+  letter-spacing: -0.015em;
+  font-weight: 600;
 }
 
-/* Display face for page-level headings: the wide, geometric Unbounded gives LifeOS its voice. */
+/* Page-level headings: same family, size and tight tracking carry the hierarchy. */
 h1,
 .display {
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
 }
 
 p {
@@ -174,7 +179,7 @@ p {
 a {
   color: var(--color-primary);
   text-decoration: none;
-  font-weight: 550;
+  font-weight: 500;
 }
 a:hover {
   text-decoration: underline;
@@ -209,25 +214,6 @@ textarea {
   white-space: nowrap;
 }
 
-/* Film grain over everything: breaks the flat "template" look of pure gradients. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  pointer-events: none;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-:root[data-theme='dark'] body::after {
-  opacity: 0.07;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) body::after {
-    opacity: 0.07;
-  }
-}
-
 /* Route changes use the View Transitions API (react-router `viewTransition`). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -243,15 +229,13 @@ body::after {
 @keyframes vt-out {
   to {
     opacity: 0;
-    transform: translateY(-6px);
-    filter: blur(2px);
+    transform: translateY(-4px);
   }
 }
 @keyframes vt-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
-    filter: blur(2px);
+    transform: translateY(4px);
   }
 }
 

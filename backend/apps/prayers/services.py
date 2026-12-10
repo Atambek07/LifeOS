@@ -71,6 +71,27 @@ def plan_day(user: User, s: PrayerSettings, day: date) -> list[dict]:
         ("Иша", p.isha, p.isha, max(night, p.isha + 60 * M)),
     ]
     out = []
+    ramadan = s.in_ramadan(day)
+    if ramadan:
+        suhoor = p.fajr - 40 * M
+        iftar = p.maghrib
+        busy += [(suhoor, suhoor + 30 * M), (iftar, iftar + 15 * M)]  # Maghrib goes right after iftar
+        out += [
+            {
+                "title": "Сухур",
+                "start_at": suhoor,
+                "end_at": suhoor + 30 * M,
+                "reminder_minutes": 10,
+                "description": f"Есть до {p.fajr.astimezone(tz):%H:%M} (Фаджр).",
+            },
+            {
+                "title": "Ифтар",
+                "start_at": iftar,
+                "end_at": iftar + 15 * M,
+                "reminder_minutes": 5,
+                "description": "Разговейся финиками и водой, потом Магриб.",
+            },
+        ]
     if s.juma and day.weekday() == 4:
         windows = [w for w in windows if w[0] != "Зухр"]
         start = datetime.combine(day, s.juma_start, tzinfo=tz)
@@ -105,7 +126,42 @@ def plan_day(user: User, s: PrayerSettings, day: date) -> list[dict]:
                 "description": f"Время: {azan.astimezone(tz):%H:%M}.{note}",
             }
         )
+    slots = {e["title"]: e for e in out}
+    if s.azkar:
+        for name, after, until in (
+            ("утро", "Намаз · Фаджр", p.sunrise + 120 * M),
+            ("вечер", "Намаз · Аср", p.maghrib),
+        ):
+            prayer = slots.get(after)
+            start = prayer["end_at"] if prayer else start_of(day, tz)
+            slot = _first_free(start, until, 10, busy)
+            if slot:
+                busy.append((slot, slot + 10 * M))
+                out.append(
+                    {
+                        "title": f"Азкары · {name}",
+                        "start_at": slot,
+                        "end_at": slot + 10 * M,
+                        "reminder_minutes": None,
+                        "description": "Утренние/вечерние азкары, 10 минут.",
+                    }
+                )
+    isha = slots.get("Намаз · Иша")
+    if ramadan and isha:
+        out.append(
+            {
+                "title": "Таравих",
+                "start_at": isha["end_at"],
+                "end_at": isha["end_at"] + 60 * M,
+                "reminder_minutes": 5,
+                "description": "Таравих после Иша.",
+            }
+        )
     return sorted(out, key=lambda e: e["start_at"])
+
+
+def start_of(day: date, tz: ZoneInfo) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=tz)
 
 
 def _has_prayers(user: User, day: date, tz: ZoneInfo) -> bool:

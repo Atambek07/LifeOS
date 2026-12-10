@@ -81,8 +81,18 @@ def test_ensure_is_idempotent_and_respects_disabled(user):
     PrayerSettings.objects.create(user=user)
     assert ensure_prayers(user, days=3, start=date(2027, 1, 4)) == 3
     count = Event.objects.filter(user=user).count()
-    assert count == 15
+    assert count == 21  # 5 prayers + morning and evening azkar, 3 days
     assert ensure_prayers(user, days=3, start=date(2027, 1, 4)) == 0
     assert Event.objects.filter(user=user).count() == count
     PrayerSettings.objects.filter(user=user).update(enabled=False)
     assert ensure_prayers(user, days=3, start=date(2027, 1, 10)) == 0
+
+
+@pytest.mark.django_db
+def test_ramadan_adds_suhoor_iftar_taraweeh_and_moves_maghrib(user):
+    day = date(2027, 2, 10)  # Wednesday
+    s = PrayerSettings.objects.create(user=user, ramadan_start=date(2027, 2, 8), ramadan_end=date(2027, 3, 9))
+    plan = {e["title"]: e for e in plan_day(user, s, day)}
+    assert {"Сухур", "Ифтар", "Таравих", "Азкары · утро", "Азкары · вечер"} <= set(plan)
+    assert plan["Намаз · Магриб"]["start_at"] == plan["Ифтар"]["end_at"]
+    assert plan["Сухур"]["end_at"] < plan["Намаз · Фаджр"]["start_at"]

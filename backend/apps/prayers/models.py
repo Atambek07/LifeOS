@@ -29,6 +29,9 @@ class PrayerSettings(models.Model):
     juma_start = models.TimeField(default=time(12, 45))
     juma_minutes = models.PositiveSmallIntegerField(default=60)
     reminder_minutes = models.PositiveSmallIntegerField(default=5)
+    azkar = models.BooleanField(default=True)  # morning azkar after Fajr, evening after Asr
+    ramadan_start = models.DateField(null=True, blank=True)
+    ramadan_end = models.DateField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -36,3 +39,6 @@ class PrayerSettings(models.Model):
 
     def __str__(self) -> str:
         return f"prayers of {self.user_id} in {self.city}"
+
+    def in_ramadan(self, day) -> bool:
+        return bool(self.ramadan_start and self.ramadan_end and self.ramadan_start <= day <= self.ramadan_end)

@@ -34,7 +34,7 @@
 .tileTitle {
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .tileValue {
   font-family: var(--font-display);
@@ -55,7 +55,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--color-text-muted);
 }
 .delta[data-dir='up'] {
@@ -102,7 +102,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-weight: 550;
+  font-weight: 500;
 }
 .goal > i {
   grid-column: 1 / -1;

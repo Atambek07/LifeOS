@@ -8,7 +8,6 @@ import styles from '@/modules/growth.module.css';
 import { ApiError } from '@/shared/api/client';
 import { growthKeys, timeApi } from '@/shared/api/growth';
 import { keys, tasksApi } from '@/shared/api/planning';
-import { Aurora } from '@/shared/components/brand';
 import { Modal, Notice } from '@/shared/components/overlay';
 import { Alert, Button, PageHeader, SelectField, TextField } from '@/shared/components/ui';
 import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
@@ -69,7 +68,6 @@ export default function TimePage() {
       <PageHeader title={t('title')} description={t('subtitle')} />
 
       <section className={styles.timer} aria-label={t('timer.label')}>
-        <Aurora />
         <p className={styles.timerMeta}>
           {entry
             ? `${entry.task?.title ?? (entry.description || t('timer.untitled'))}${entry.is_focus ? ` · ${t('timer.focus')}` : ''}`

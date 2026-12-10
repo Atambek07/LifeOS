@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet } from 'react-router';
 
 import { LANGUAGES, type Language } from '@/shared/api/types';
-import { Aurora, LogoMark } from '@/shared/components/brand';
+import { LogoMark } from '@/shared/components/brand';
 import { FullPageSpinner } from '@/shared/components/ui';
 import { useAuthStore } from '@/shared/store/authStore';
 
@@ -59,7 +59,6 @@ function BrandPanel() {
   const { t } = useTranslation('auth');
   return (
     <aside className={styles.authPanel} aria-hidden="true">
-      <Aurora />
       <Brand onDark link={false} />
       <div className={styles.panelHeadline}>
         <h2 className="display">{t('panel.headline')}</h2>

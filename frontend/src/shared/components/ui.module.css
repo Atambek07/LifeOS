@@ -8,7 +8,7 @@
   padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
   line-height: 1;
   white-space: nowrap;
@@ -18,10 +18,10 @@
     border-color 140ms var(--ease),
     color 140ms var(--ease),
     box-shadow 140ms var(--ease),
-    transform 140ms var(--ease);
+    transform 100ms var(--ease);
 }
 .button:active:not(:disabled) {
-  transform: translateY(1px) scale(0.985);
+  transform: scale(0.97);
 }
 .button:disabled {
   opacity: 0.55;
@@ -42,33 +42,11 @@
   font-size: 13px;
 }
 .primary {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  background: linear-gradient(135deg, var(--color-primary) 0%, #7c4dff 100%);
+  background: var(--color-primary);
   color: var(--color-primary-contrast);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 22%) inset,
-    0 10px 24px -10px var(--color-primary);
-}
-/* A light sweep crosses the button on hover. */
-.primary::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 28%) 50%, transparent 70%);
-  translate: -120% 0;
-  transition: translate 650ms var(--ease);
-}
-.primary:hover:not(:disabled)::after {
-  translate: 120% 0;
 }
 .primary:hover:not(:disabled) {
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 22%) inset,
-    0 14px 30px -10px var(--color-primary);
-  transform: translateY(-1px);
+  background: var(--color-primary-hover);
 }
 .secondary {
   background: var(--color-surface);
@@ -109,7 +87,7 @@
 }
 .label {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text);
 }
 .control {
@@ -255,7 +233,7 @@
   padding: 0 9px;
   border-radius: var(--radius-full);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .neutral {
@@ -277,9 +255,9 @@
   place-items: center;
   flex: none;
   border-radius: 50%;
-  background: var(--gradient-brand);
-  color: #fff;
-  font-weight: 650;
+  background: var(--color-surface-3);
+  color: var(--color-text);
+  font-weight: 500;
   letter-spacing: 0;
 }
 

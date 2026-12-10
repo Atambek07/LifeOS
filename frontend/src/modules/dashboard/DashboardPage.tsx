@@ -2,7 +2,6 @@ import { MapPin } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 
-import { Aurora } from '@/shared/components/brand';
 import { CountUp, ProgressBar, ProgressRing, RevealText } from '@/shared/components/motion';
 import { Badge } from '@/shared/components/ui';
 import { useNow } from '@/shared/hooks/usePrefs';
@@ -58,7 +57,6 @@ export default function DashboardPage() {
   return (
     <div className={styles.page}>
       <section className={styles.hero}>
-        <Aurora />
         <div className={styles.heroText}>
           <motion.p
             className={styles.eyebrow}

@@ -32,6 +32,14 @@ export default defineConfig({
     allowedHosts: ['.ts.net'],
     proxy: { '/api': { target: apiTarget, changeOrigin: false } },
   },
+  // Built app for slow links (phone over Tailscale): a few bundles instead of hundreds of modules.
+  preview: {
+    host: true,
+    port: 27346,
+    strictPort: true,
+    allowedHosts: ['.ts.net'],
+    proxy: { '/api': { target: apiTarget, changeOrigin: false } },
+  },
   test: {
     globals: true,
     environment: 'jsdom',

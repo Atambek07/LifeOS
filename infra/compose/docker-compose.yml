@@ -121,6 +121,27 @@ services:
       - ../../frontend:/app
       - frontend_node_modules:/app/node_modules
     depends_on: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:27340/"]
+      interval: 10s
+      retries: 60
+      start_period: 15m # `npm ci` on a slow link can take this long
+
+  # Production build for slow links (phone over Tailscale). Waits for `frontend`,
+  # which owns `npm ci` on the shared node_modules volume, then builds and serves.
+  web:
+    <<: *backend-extra
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npx vite build --outDir /tmp/dist --emptyOutDir && npx vite preview --outDir /tmp/dist"
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    ports: ["27346:27346"]
+    volumes:
+      - ../../frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      frontend: { condition: service_healthy }
 
   mailpit:
     <<: *backend-extra

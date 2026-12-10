@@ -27,6 +27,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Tailscale MagicDNS names (phone access through `tailscale serve`).
+    allowedHosts: ['.ts.net'],
     proxy: { '/api': { target: apiTarget, changeOrigin: false } },
   },
   test: {

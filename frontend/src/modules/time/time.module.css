@@ -5,18 +5,18 @@
   padding: 8px 12px;
   margin: 0 12px 8px;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #2a1f72, #6d28d9);
+  background: var(--gradient-panel);
   color: #fff;
   font-size: 13px;
-  box-shadow: var(--shadow-md);
+  transition: background-color 120ms var(--ease);
 }
 .pill:hover {
   text-decoration: none;
-  filter: brightness(1.08);
+  background: #22242d;
 }
 .pill b {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 600;
 }
 .pill span {
   flex: 1;

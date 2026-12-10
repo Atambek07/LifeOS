@@ -6,27 +6,14 @@
   gap: var(--space-4);
   padding: var(--space-5);
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #fff7ed 0%, #fde68a 45%, #fbcfe8 100%);
-  color: #3b1d0e;
-  box-shadow: var(--shadow-sm);
-  transition:
-    transform 220ms var(--ease),
-    box-shadow 220ms var(--ease);
-}
-:global([data-theme='dark']) .cta {
-  background: linear-gradient(135deg, #3b1d0e 0%, #4c1d95 100%);
-  color: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme='light'])) .cta {
-    background: linear-gradient(135deg, #3b1d0e 0%, #4c1d95 100%);
-    color: #fff;
-  }
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  transition: border-color 120ms var(--ease);
 }
 .cta:hover {
   text-decoration: none;
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+  border-color: var(--color-border-strong);
 }
 .cta strong {
   display: block;
@@ -36,7 +23,7 @@
 }
 .cta small {
   opacity: 0.8;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .ctaIcon {
   display: grid;
@@ -100,7 +87,6 @@
 .date span {
   font-size: 12px;
   color: var(--color-text-muted);
-  text-transform: uppercase;
 }
 .entryMain {
   flex: 1;
@@ -113,7 +99,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .entryMain strong svg {
   color: var(--color-text-subtle);

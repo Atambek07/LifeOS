@@ -25,7 +25,18 @@
     "ticketsTotal": "Total tickets (optional)",
     "save": "Add exam",
     "prepHint": "Preparation blocks are placed into free time before the exam.",
-    "planned": "Preparation blocks planned: {{count}}"
+    "planned": "Preparation blocks planned: {{count}}",
+    "classes": "classes before the exam: {{count}}",
+    "edit": "Edit exam {{subject}}",
+    "editTitle": "Edit exam",
+    "ticketsLearned": "Tickets learned",
+    "prepMinutes": "Prep minutes a day",
+    "prepDays": "Start days before",
+    "saveEdit": "Save changes",
+    "replanHint": "Changing the subject, date or prep plan re-plans the schedule blocks.",
+    "prep": "Preparation: {{done}} of {{total}} blocks done",
+    "prepBlocks": "Preparation blocks",
+    "toggleBlock": "Mark the block done or undone"
   },
   "money": {
     "today": "Today",

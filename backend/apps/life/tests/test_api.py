@@ -21,7 +21,7 @@ def test_exam_flow_plans_and_cleans_schedule(api_client, user):
     assert Event.objects.filter(user=user, title__endswith="Алгоритмы", deleted_at__isnull=True).count() > 1
 
     res = api_client.patch(f"{URL}exams/{exam['id']}/", {"tickets_done": 99}, format="json")
-    assert res.json()["tickets_done"] == 30  # capped at the total
+    assert res.json()["exam"]["tickets_done"] == 30  # capped at the total
     assert [e["subject"] for e in api_client.get(URL).json()["exams"]] == ["Алгоритмы"]
 
     assert api_client.delete(f"{URL}exams/{exam['id']}/").status_code == 204
@@ -183,3 +183,24 @@ def test_money_edit_income_limits_and_compare(api_client, user):
     assert {k: float(v) for k, v in m["category_limits"].items()} == {"FUN": 100}
     assert [(d["date"], float(d["total"])) for d in m["daily"]] == [(life.today(user).isoformat(), 120.5)]
     assert api_client.delete(f"{URL}incomes/{i.json()['id']}/").status_code == 204
+
+
+def test_exam_edit_replans_and_prep_done(api_client, user):
+    d1 = (life.today(user) + timedelta(days=5)).isoformat()
+    exam = api_client.post(f"{URL}exams/", {"subject": "Химия", "date": d1}, format="json").json()["exam"]
+    assert exam["prep"] and exam["classes_left"] == 0
+    d2 = (life.today(user) + timedelta(days=8)).isoformat()
+    res = api_client.patch(f"{URL}exams/{exam['id']}/", {"date": d2, "tickets_total": 10}, format="json")
+    assert res.status_code == 200, res.json()
+    live = Event.objects.filter(user=user, deleted_at__isnull=True, title="📝 Экзамен · Химия")
+    tz = life._tz(user)
+    assert [e.start_at.astimezone(tz).date().isoformat() for e in live] == [d2]
+
+    block = res.json()["exam"]["prep"][0]["id"]
+    assert api_client.post(f"{URL}prep/{block}/done/").json()["status"] == "DONE"
+    assert api_client.post(f"{URL}prep/{block}/done/").json()["status"] == "PLANNED"
+    other = Event.objects.filter(user=user, title="📝 Экзамен · Химия", deleted_at__isnull=True).first()
+    assert api_client.post(f"{URL}prep/{other.id}/done/").status_code == 404  # not a prep block
+
+    past = (life.today(user) - timedelta(days=1)).isoformat()
+    assert api_client.patch(f"{URL}exams/{exam['id']}/", {"date": past}, format="json").status_code == 400

@@ -102,30 +102,33 @@ def plan_preparation(user: User, exam: Exam) -> int:
 
 @transaction.atomic
 def exam_add(user: User, subject: str, day: date, tickets: int = 0) -> tuple[Exam, int]:
-    from apps.schedule.services import event_create
-
     subject = subject.strip()[:120]
     if not subject:
         raise DomainValidationError(details={"subject": ["Subject is required."]})
     if day < today(user):
         raise DomainValidationError(details={"date": ["The exam date is in the past."]})
     exam = Exam.objects.create(user=user, subject=subject, date=day, tickets_total=tickets)
-    study = Category.objects.filter(user=user, system_key="study").first()
+    _exam_day_event(user, exam)
+    return exam, plan_preparation(user, exam)
+
+
+def _exam_day_event(user: User, exam: Exam) -> None:
+    from apps.schedule.services import event_create
+
     tz = _tz(user)
     event_create(
         user=user,
         data={
-            "title": f"📝 Экзамен · {subject}",
-            "category": study,
+            "title": f"📝 Экзамен · {exam.subject}",
+            "category": Category.objects.filter(user=user, system_key="study").first(),
             "time_type": "FIXED",
             "timezone": user.profile.timezone,
             "all_day": True,
-            "start_at": datetime.combine(day, time.min, tzinfo=tz),
-            "end_at": datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz),
+            "start_at": datetime.combine(exam.date, time.min, tzinfo=tz),
+            "end_at": datetime.combine(exam.date + timedelta(days=1), time.min, tzinfo=tz),
         },
         force=True,
     )
-    return exam, plan_preparation(user, exam)
 
 
 def exam_find(user: User, text: str) -> Exam | None:
@@ -145,28 +148,64 @@ def tickets_add(user: User, exam: Exam, n: int) -> Exam:
     return exam
 
 
-@transaction.atomic
-def exam_delete(user: User, exam: Exam) -> None:
-    """Drop the exam with its exam-day event and the preparation blocks still ahead."""
+def exam_events(user: User, exam: Exam, *, prep_only: bool = False):
+    """This exam's day event and its preparation blocks from today on."""
     from apps.schedule.models import Event
-    from apps.schedule.services import event_delete
 
     tz = _tz(user)
     day_start = datetime.combine(exam.date, time.min, tzinfo=tz)
     events = Event.objects.filter(user=user, deleted_at__isnull=True)
+    lo = max(today(user), exam.date - timedelta(days=exam.prep_days))
+    prep = events.filter(
+        title=f"{PREP} · {exam.subject}",
+        start_at__gte=datetime.combine(lo, time.min, tzinfo=tz),
+        start_at__lt=day_start,
+    ).order_by("start_at")
+    if prep_only:
+        return list(prep)
     # only this exam's own day event, not one of a same-named exam on another date
     targets = list(events.filter(title=f"📝 Экзамен · {exam.subject}", all_day=True, start_at=day_start))
     twin = Exam.objects.filter(user=user, subject=exam.subject).exclude(id=exam.id).exists()
-    if not twin:  # prep blocks carry no exam id, so with a same-named exam keep them
-        lo = max(today(user), exam.date - timedelta(days=exam.prep_days))
-        targets += events.filter(
-            title=f"{PREP} · {exam.subject}",
-            start_at__gte=datetime.combine(lo, time.min, tzinfo=tz),
-            start_at__lt=day_start,
-        )
-    for event in targets:
+    return targets + ([] if twin else list(prep))  # prep blocks carry no exam id
+
+
+def _drop_events(user: User, exam: Exam) -> None:
+    from apps.schedule.services import event_delete
+
+    for event in exam_events(user, exam):
         event_delete(user=user, event=event)
+
+
+@transaction.atomic
+def exam_delete(user: User, exam: Exam) -> None:
+    """Drop the exam with its exam-day event and the preparation blocks still ahead."""
+    _drop_events(user, exam)
     exam.delete()
+
+
+@transaction.atomic
+def exam_update(user: User, exam: Exam, data: dict) -> int:
+    """Change subject/date/tickets/prep; a new subject, date or prep plan re-plans the schedule."""
+    if "subject" in data:
+        data["subject"] = data["subject"].strip()[:120]
+        if not data["subject"]:
+            raise DomainValidationError(details={"subject": ["Subject is required."]})
+    if "date" in data and data["date"] < today(user):
+        raise DomainValidationError(details={"date": ["The exam date is in the past."]})
+    replan = any(
+        k in data and data[k] != getattr(exam, k) for k in ("subject", "date", "prep_minutes", "prep_days")
+    )
+    if replan:
+        _drop_events(user, exam)
+    for k, v in data.items():
+        setattr(exam, k, v)
+    if exam.tickets_total:
+        exam.tickets_done = min(exam.tickets_done, exam.tickets_total)
+    exam.save()
+    if not replan:
+        return 0
+    _exam_day_event(user, exam)
+    return plan_preparation(user, exam)
 
 
 def extend_all_preparation() -> int:

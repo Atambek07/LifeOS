@@ -9,7 +9,13 @@ export interface Exam {
   tickets_done: number;
   prep_minutes: number;
   prep_days: number;
+  prep: Array<{ id: string; start_at: string; end_at: string; status: string }>;
+  classes_left: number;
 }
+
+export type ExamEdit = Partial<
+  Pick<Exam, 'subject' | 'date' | 'tickets_total' | 'tickets_done' | 'prep_minutes' | 'prep_days'>
+>;
 
 export const EXPENSE_CATEGORIES = [
   'FOOD',
@@ -80,8 +86,9 @@ export const lifeApi = {
   get: () => api.get<LifeData>('/life/'),
   addExam: (input: { subject: string; date: string; tickets_total: number }) =>
     api.post<{ exam: Exam; blocks: number }>('/life/exams/', input),
-  setTickets: (id: string, tickets_done: number) =>
-    api.patch<Exam>(`/life/exams/${id}/`, { tickets_done }),
+  editExam: (id: string, input: ExamEdit) =>
+    api.patch<{ exam: Exam; blocks: number }>(`/life/exams/${id}/`, input),
+  togglePrep: (id: string) => api.post<{ status: string }>(`/life/prep/${id}/done/`),
   removeExam: (id: string) => api.delete(`/life/exams/${id}/`),
   addExpense: (input: { amount: string; note: string; category?: ExpenseCategory }) =>
     api.post<Expense>('/life/expenses/', input),

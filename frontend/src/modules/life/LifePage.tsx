@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Check, Moon, Plus, Sparkles, Trash2, Users, Wallet } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -98,31 +98,60 @@ const num = (v: string | number) => Math.round(Number(v)).toLocaleString('ru-RU'
 
 /* ---------------------------------------------------------------- study */
 
+type ExamForm = {
+  id: string | null;
+  subject: string;
+  date: string;
+  tickets: string;
+  done: string;
+  minutes: string;
+  days: string;
+};
+
 function Study({ data }: { data: LifeData }) {
   const { t } = useTranslation('life');
   const errorMessage = useErrorMessage();
+  const prefs = usePrefs();
   const day = useDay();
-  const [form, setForm] = useState({ subject: '', date: addDays(data.today, 7), tickets: '' });
+  const blank: ExamForm = {
+    id: null,
+    subject: '',
+    date: addDays(data.today, 7),
+    tickets: '',
+    done: '',
+    minutes: '90',
+    days: '7',
+  };
+  const [form, setForm] = useState<ExamForm>(blank);
   const [made, setMade] = useState<number | null>(null);
-  const add = useLifeMutation(
+  const field = (k: keyof ExamForm) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  const save = useLifeMutation(
     () =>
-      lifeApi
-        .addExam({
-          subject: form.subject,
-          date: form.date,
-          tickets_total: Number(form.tickets) || 0,
-        })
-        .then((r) => setMade(r.blocks)),
-    () => setForm((f) => ({ ...f, subject: '', tickets: '' })),
+      (form.id
+        ? lifeApi.editExam(form.id, {
+            subject: form.subject,
+            date: form.date,
+            tickets_total: Number(form.tickets) || 0,
+            tickets_done: Number(form.done) || 0,
+            prep_minutes: Number(form.minutes) || 90,
+            prep_days: Number(form.days) || 7,
+          })
+        : lifeApi.addExam({
+            subject: form.subject,
+            date: form.date,
+            tickets_total: Number(form.tickets) || 0,
+          })
+      ).then((r) => setMade(r.blocks)),
+    () => setForm(blank),
   );
   const tickets = useLifeMutation(({ id, n }: { id: string; n: number }) =>
-    lifeApi.setTickets(id, n),
+    lifeApi.editExam(id, { tickets_done: n }),
   );
+  const prep = useLifeMutation(lifeApi.togglePrep);
   const remove = useLifeMutation(lifeApi.removeExam);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    add.mutate(undefined);
-  };
+  const when = (iso: string) =>
+    `${formatKey(iso.slice(0, 10), prefs.language, { weekday: 'short', day: 'numeric' })} ${formatTime(new Date(iso), prefs)}`;
 
   return (
     <div className={styles.split}>
@@ -135,51 +164,94 @@ function Study({ data }: { data: LifeData }) {
             {data.exams.map((x) => {
               const left = daysBetween(data.today, x.date);
               const full = !!x.tickets_total && x.tickets_done >= x.tickets_total;
+              const doneBlocks = x.prep.filter((b) => b.status === 'DONE').length;
               return (
-                <li key={x.id} className={styles.item}>
-                  <div className={s.info}>
-                    <strong>{x.subject}</strong>
-                    <small>
-                      {day(x.date)}
-                      {x.tickets_total
-                        ? ` · ${t('study.tickets', { done: x.tickets_done, total: x.tickets_total })}`
-                        : x.tickets_done
-                          ? ` · ${t('study.ticketsDone', { done: x.tickets_done })}`
-                          : ''}
-                    </small>
-                    {x.tickets_total ? (
-                      <div className={styles.bar} aria-hidden="true">
-                        <i style={{ width: `${(100 * x.tickets_done) / x.tickets_total}%` }} />
-                      </div>
-                    ) : null}
+                <li key={x.id} className={`${styles.item} ${s.exam}`}>
+                  <div className={s.examHead}>
+                    <button
+                      type="button"
+                      className={styles.itemLink}
+                      aria-label={t('study.edit', { subject: x.subject })}
+                      onClick={() =>
+                        setForm({
+                          id: x.id,
+                          subject: x.subject,
+                          date: x.date,
+                          tickets: x.tickets_total ? String(x.tickets_total) : '',
+                          done: String(x.tickets_done),
+                          minutes: String(x.prep_minutes),
+                          days: String(x.prep_days),
+                        })
+                      }
+                    >
+                      <strong>{x.subject}</strong>
+                      <small>
+                        {[
+                          day(x.date),
+                          x.tickets_total
+                            ? t('study.tickets', { done: x.tickets_done, total: x.tickets_total })
+                            : x.tickets_done
+                              ? t('study.ticketsDone', { done: x.tickets_done })
+                              : null,
+                          x.classes_left ? t('study.classes', { count: x.classes_left }) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                    </button>
+                    <span
+                      className={styles.chip}
+                      data-tone={left <= 3 ? 'danger' : left <= 7 ? 'warning' : 'accent'}
+                    >
+                      {left === 0 ? t('study.today') : t('study.daysLeft', { count: left })}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.iconBtn}
+                      onClick={() => tickets.mutate({ id: x.id, n: x.tickets_done + 1 })}
+                      disabled={full}
+                      aria-label={t('study.plusTicket', { subject: x.subject })}
+                      title={t('study.plusTicket', { subject: x.subject })}
+                    >
+                      <Plus size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.iconBtn}
+                      onClick={() => {
+                        if (window.confirm(t('study.confirmDelete', { subject: x.subject })))
+                          remove.mutate(x.id);
+                      }}
+                      aria-label={t('delete')}
+                    >
+                      <Trash2 size={15} />
+                    </button>
                   </div>
-                  <span
-                    className={styles.chip}
-                    data-tone={left <= 3 ? 'danger' : left <= 7 ? 'warning' : 'accent'}
-                  >
-                    {left === 0 ? t('study.today') : t('study.daysLeft', { count: left })}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.iconBtn}
-                    onClick={() => tickets.mutate({ id: x.id, n: x.tickets_done + 1 })}
-                    disabled={full}
-                    aria-label={t('study.plusTicket', { subject: x.subject })}
-                    title={t('study.plusTicket', { subject: x.subject })}
-                  >
-                    <Plus size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.iconBtn}
-                    onClick={() => {
-                      if (window.confirm(t('study.confirmDelete', { subject: x.subject })))
-                        remove.mutate(x.id);
-                    }}
-                    aria-label={t('delete')}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  {x.tickets_total ? (
+                    <div className={styles.bar} aria-hidden="true">
+                      <i style={{ width: `${(100 * x.tickets_done) / x.tickets_total}%` }} />
+                    </div>
+                  ) : null}
+                  {x.prep.length ? (
+                    <div className={s.prep}>
+                      <small>{t('study.prep', { done: doneBlocks, total: x.prep.length })}</small>
+                      <div className={styles.pills} role="group" aria-label={t('study.prepBlocks')}>
+                        {x.prep.map((b) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            aria-pressed={b.status === 'DONE'}
+                            disabled={prep.isPending}
+                            onClick={() => prep.mutate(b.id)}
+                            title={t('study.toggleBlock')}
+                          >
+                            {b.status === 'DONE' ? '✓ ' : ''}
+                            {when(b.start_at)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -187,19 +259,25 @@ function Study({ data }: { data: LifeData }) {
         ) : (
           <p className={styles.muted}>{t('study.none')}</p>
         )}
-        {tickets.error || remove.error ? (
-          <Alert>{errorMessage(tickets.error ?? remove.error)}</Alert>
+        {tickets.error || remove.error || prep.error ? (
+          <Alert>{errorMessage(tickets.error ?? remove.error ?? prep.error)}</Alert>
         ) : null}
       </section>
       <aside className={styles.panel} aria-labelledby="exam-form">
-        <h2 id="exam-form">{t('study.add')}</h2>
-        <form className={styles.stack} onSubmit={submit}>
+        <h2 id="exam-form">{form.id ? t('study.editTitle') : t('study.add')}</h2>
+        <form
+          className={styles.stack}
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate(undefined);
+          }}
+        >
           <TextField
             label={t('study.subject')}
             value={form.subject}
             required
             maxLength={120}
-            onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
+            onChange={field('subject')}
           />
           <TextField
             label={t('study.date')}
@@ -207,7 +285,7 @@ function Study({ data }: { data: LifeData }) {
             value={form.date}
             min={data.today}
             required
-            onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+            onChange={field('date')}
           />
           <TextField
             label={t('study.ticketsTotal')}
@@ -215,17 +293,52 @@ function Study({ data }: { data: LifeData }) {
             min={0}
             max={500}
             value={form.tickets}
-            onChange={(e) => setForm((f) => ({ ...f, tickets: e.target.value }))}
+            onChange={field('tickets')}
           />
-          <Button type="submit" loading={add.isPending} disabled={!form.subject.trim()}>
-            {t('study.save')}
+          {form.id ? (
+            <>
+              <TextField
+                label={t('study.ticketsLearned')}
+                type="number"
+                min={0}
+                max={500}
+                value={form.done}
+                onChange={field('done')}
+              />
+              <div className={styles.formGrid}>
+                <TextField
+                  label={t('study.prepMinutes')}
+                  type="number"
+                  min={15}
+                  max={480}
+                  value={form.minutes}
+                  onChange={field('minutes')}
+                />
+                <TextField
+                  label={t('study.prepDays')}
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={form.days}
+                  onChange={field('days')}
+                />
+              </div>
+            </>
+          ) : null}
+          <Button type="submit" loading={save.isPending} disabled={!form.subject.trim()}>
+            {form.id ? t('study.saveEdit') : t('study.save')}
           </Button>
+          {form.id ? (
+            <Button variant="secondary" onClick={() => setForm(blank)}>
+              {t('money.cancel')}
+            </Button>
+          ) : null}
         </form>
-        <p className={styles.subtle}>{t('study.prepHint')}</p>
-        {made !== null && add.isSuccess ? (
+        <p className={styles.subtle}>{form.id ? t('study.replanHint') : t('study.prepHint')}</p>
+        {made !== null && save.isSuccess ? (
           <p className={styles.subtle}>{t('study.planned', { count: made })}</p>
         ) : null}
-        {add.error ? <Alert>{errorMessage(add.error)}</Alert> : null}
+        {save.error ? <Alert>{errorMessage(save.error)}</Alert> : null}
       </aside>
     </div>
   );

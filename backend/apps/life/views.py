@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -41,6 +41,26 @@ class ExamSerializer(serializers.ModelSerializer):
         fields = ["id", "subject", "date", "tickets_total", "tickets_done", "prep_minutes", "prep_days"]
 
 
+def _exam_out(user, exam: Exam) -> dict[str, Any]:
+    from apps.schedule.selectors import events_in_range
+
+    prep = services.exam_events(user, exam, prep_only=True)
+    tz = services._tz(user)
+    lo = datetime.combine(services.today(user), time.min, tzinfo=tz)
+    hi = datetime.combine(exam.date, time.min, tzinfo=tz)
+    needle = exam.subject.lower()
+    classes = [
+        e
+        for e in events_in_range(user, lo, hi, include_cancelled=False)
+        if e.time_type == "FIXED" and not e.all_day and needle in e.title.lower()
+    ]
+    return {
+        **ExamSerializer(exam).data,
+        "prep": [{"id": e.id, "start_at": e.start_at, "end_at": e.end_at, "status": e.status} for e in prep],
+        "classes_left": len(classes),
+    }
+
+
 class ExpenseSerializer(serializers.ModelSerializer):
     category_label = serializers.CharField(source="get_category_display", read_only=True)
 
@@ -67,8 +87,13 @@ class ExamWrite(serializers.Serializer):
     tickets_total = serializers.IntegerField(min_value=0, max_value=500, default=0)
 
 
-class TicketsWrite(serializers.Serializer):
-    tickets_done = serializers.IntegerField(min_value=0, max_value=500)
+class ExamEdit(serializers.Serializer):
+    subject = serializers.CharField(max_length=120, required=False)
+    date = serializers.DateField(required=False)
+    tickets_total = serializers.IntegerField(min_value=0, max_value=500, required=False)
+    tickets_done = serializers.IntegerField(min_value=0, max_value=500, required=False)
+    prep_minutes = serializers.IntegerField(min_value=15, max_value=480, required=False)
+    prep_days = serializers.IntegerField(min_value=1, max_value=60, required=False)
 
 
 class ExpenseWrite(serializers.Serializer):
@@ -148,7 +173,7 @@ class LifeView(APIView):
         return Response(
             {
                 "today": day,
-                "exams": ExamSerializer(Exam.objects.filter(user=user, date__gte=day), many=True).data,
+                "exams": [_exam_out(user, x) for x in Exam.objects.filter(user=user, date__gte=day)],
                 "money": {
                     "currency": b.currency,
                     "monthly_limit": b.monthly_limit,
@@ -188,17 +213,17 @@ class ExamListView(APIView):
     def post(self, request: Request) -> Response:
         d = _input(ExamWrite, request)
         exam, blocks = services.exam_add(request.user, d["subject"], d["date"], d["tickets_total"])
-        return Response({"exam": ExamSerializer(exam).data, "blocks": blocks}, status=status.HTTP_201_CREATED)
+        return Response(
+            {"exam": _exam_out(request.user, exam), "blocks": blocks}, status=status.HTTP_201_CREATED
+        )
 
 
 class ExamDetailView(APIView):
-    @extend_schema(request=TicketsWrite, responses={200: ExamSerializer})
+    @extend_schema(request=ExamEdit, responses={200: dict})
     def patch(self, request: Request, pk: str) -> Response:
         exam = _get(Exam, request.user, pk)
-        done = _input(TicketsWrite, request)["tickets_done"]
-        exam.tickets_done = min(done, exam.tickets_total) if exam.tickets_total else done
-        exam.save(update_fields=["tickets_done", "updated_at"])
-        return Response(ExamSerializer(exam).data)
+        blocks = services.exam_update(request.user, exam, _input(ExamEdit, request))
+        return Response({"exam": _exam_out(request.user, exam), "blocks": blocks})
 
     @extend_schema(responses={204: None})
     def delete(self, request: Request, pk: str) -> Response:
@@ -396,3 +421,19 @@ class QuranView(APIView):
     def post(self, request: Request) -> Response:
         services.quran_add(request.user, _input(QuranWrite, request)["pages"])
         return Response(_spirit(request.user)["quran"])
+
+
+class PrepDoneView(APIView):
+    """Mark one preparation block done (or back to planned)."""
+
+    @extend_schema(responses={200: dict})
+    def post(self, request: Request, pk: str) -> Response:
+        from apps.schedule.models import Event
+        from apps.schedule.services import event_set_status
+
+        event = _get(Event, request.user, pk)
+        if not event.title.startswith(services.PREP) or event.deleted_at:
+            raise NotFoundError()
+        new = "PLANNED" if event.status == "DONE" else "DONE"
+        event_set_status(user=request.user, event=event, status=new)
+        return Response({"id": event.id, "status": new})

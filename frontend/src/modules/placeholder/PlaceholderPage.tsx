@@ -1,4 +1,4 @@
-import { ArrowLeft, Compass, Rocket } from 'lucide-react';
+import { ArrowLeft, Compass } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -22,18 +22,10 @@ export default function PlaceholderPage({
 
   return (
     <Card className={styles.card}>
-      <div className={styles.glow} aria-hidden="true" />
-      <span className={styles.orbits} aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-      <span className={styles.floating}>
-        <IconTile size={64}>
-          <Icon size={30} strokeWidth={1.8} />
-        </IconTile>
-      </span>
-      <Badge tone="accent" icon={<Rocket size={12} />}>
+      <IconTile size={64}>
+        <Icon size={30} strokeWidth={1.5} />
+      </IconTile>
+      <Badge tone="neutral">
         {t('placeholder.badge', { phase })}
       </Badge>
       <h1 className={styles.title}>{t(`nav.${moduleKey}`)}</h1>

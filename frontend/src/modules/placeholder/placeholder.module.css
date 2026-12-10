@@ -10,50 +10,6 @@
   max-width: 720px;
   margin: var(--space-6) auto 0;
 }
-.glow {
-  position: absolute;
-  inset: -40% -20% auto;
-  height: 320px;
-  background: radial-gradient(closest-side, var(--color-primary-soft), transparent);
-  pointer-events: none;
-}
-.card > *:not(.glow):not(.orbits) {
-  position: relative;
-}
-/* Concentric rings drifting behind the module icon. */
-.orbits {
-  position: absolute;
-  left: 50%;
-  top: clamp(32px, 6vw, 64px);
-  width: 64px;
-  height: 64px;
-  translate: -50% 0;
-  pointer-events: none;
-}
-.orbits i {
-  position: absolute;
-  inset: 50%;
-  border-radius: 50%;
-  border: 1px dashed color-mix(in srgb, var(--color-primary) 30%, transparent);
-  animation: orbit 40s linear infinite;
-}
-.orbits i:nth-child(1) {
-  inset: -28px;
-}
-.orbits i:nth-child(2) {
-  inset: -62px;
-  animation-direction: reverse;
-  animation-duration: 60s;
-  opacity: 0.6;
-}
-.orbits i:nth-child(3) {
-  inset: -84px;
-  animation-duration: 90s;
-  opacity: 0.25;
-}
-.floating {
-  animation: float 5s ease-in-out infinite;
-}
 .title {
   font-size: 28px;
 }
@@ -79,7 +35,7 @@
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   color: var(--color-text);
 }
 .note {

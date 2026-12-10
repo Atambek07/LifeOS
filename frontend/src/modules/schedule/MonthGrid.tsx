@@ -54,7 +54,8 @@ export function MonthGrid({
               if (e.all_day) {
                 const edges = ribbonEdges(e, day, prefs.timezone);
                 // A ribbon is named where it starts and at the start of each week row.
-                const labelled = edges.starts || day === addDays(first, Math.floor(days.indexOf(day) / 7) * 7);
+                const labelled =
+                  edges.starts || day === addDays(first, Math.floor(days.indexOf(day) / 7) * 7);
                 return (
                   <button
                     type="button"

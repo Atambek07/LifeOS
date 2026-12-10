@@ -83,7 +83,10 @@ describe('layoutDay', () => {
     const week = { ...ev('week', '2026-12-27T18:00:00Z', '2026-12-31T18:00:00Z'), all_day: true };
     const pair = ev('pair', '2026-12-29T02:30:00Z', '2026-12-29T03:50:00Z');
     expect(layoutDay([week, pair], '2026-12-29', TZ).map((p) => p.event.title)).toEqual(['pair']);
-    expect(eventsOnDay([pair, week], '2026-12-29', TZ).map((e) => e.title)).toEqual(['week', 'pair']);
+    expect(eventsOnDay([pair, week], '2026-12-29', TZ).map((e) => e.title)).toEqual([
+      'week',
+      'pair',
+    ]);
     expect(ribbonEdges(week, '2026-12-28', TZ)).toEqual({ starts: true, ends: false });
     expect(ribbonEdges(week, '2026-12-30', TZ)).toEqual({ starts: false, ends: false });
     expect(ribbonEdges(week, '2026-12-31', TZ)).toEqual({ starts: false, ends: true });

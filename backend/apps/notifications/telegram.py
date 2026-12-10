@@ -107,7 +107,7 @@ def call(method: str, payload: dict, timeout: float = TIMEOUT_S, retries: int = 
         url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310 (fixed https URL)
+        with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310  # nosec B310
             data = json.loads(res.read() or b"{}")
     except urllib.error.HTTPError as e:
         detail = e.read()[:300].decode(errors="replace")

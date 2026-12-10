@@ -30,7 +30,7 @@ def _download(file_id: str) -> bytes:
         if int(info.get("file_size") or 0) > MAX_BYTES:
             raise VoiceError("voice note is too long")
         url = f"https://api.telegram.org/file/bot{settings.TELEGRAM_BOT_TOKEN}/{info['file_path']}"
-        with urllib.request.urlopen(url, timeout=TIMEOUT_S) as res:
+        with urllib.request.urlopen(url, timeout=TIMEOUT_S) as res:  # nosec B310
             data = res.read(MAX_BYTES + 1)
     except (telegram.TelegramError, urllib.error.URLError, TimeoutError) as e:
         raise VoiceError(f"download failed: {e}") from e
@@ -60,7 +60,7 @@ def transcribe(file_id: str) -> str:
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as res:  # noqa: S310 (fixed https URL)
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as res:  # noqa: S310  # nosec B310
             text = str(json.loads(res.read() or b"{}").get("text", "")).strip()
     except urllib.error.HTTPError as e:
         raise VoiceError(f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}") from e

@@ -36,7 +36,7 @@
   gap: 8px;
   margin: 0;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
 }
 .panelHead {
   display: flex;
@@ -52,7 +52,7 @@
 }
 .subtle {
   color: var(--color-text-subtle);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .row {
   display: flex;
@@ -105,14 +105,14 @@
   text-decoration: none;
 }
 .itemLink strong {
-  font-weight: 600;
+  font-weight: 500;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .itemLink small {
   color: var(--color-text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .iconBtn {
   display: grid;
@@ -143,7 +143,7 @@
 }
 .stat dt {
   color: var(--color-text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .stat dd {
   margin: 4px 0 0;
@@ -177,7 +177,7 @@
   padding: 2px 9px;
   border-radius: var(--radius-full);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   background: var(--color-surface-2);
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -212,7 +212,7 @@
   color: var(--color-text-muted);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 .pills a {
@@ -225,7 +225,7 @@
   background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .pills a:hover {
   text-decoration: none;
@@ -262,7 +262,7 @@
   align-items: center;
   gap: 6px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* ---------- Timer ---------- */
@@ -275,9 +275,8 @@
   gap: var(--space-4);
   padding: clamp(20px, 4vw, 36px);
   border-radius: var(--radius-xl);
-  background: linear-gradient(150deg, #17133f 0%, #2a1f72 50%, #4c1d95 100%);
+  background: var(--gradient-panel);
   color: #fff;
-  box-shadow: var(--shadow-lg);
 }
 .timer > :not(:first-child) {
   position: relative;
@@ -340,7 +339,7 @@
   background: rgb(255 255 255 / 10%);
   color: #fff;
   font: inherit;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
   transition:
     transform 160ms var(--ease),

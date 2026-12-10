@@ -309,11 +309,13 @@ def streaks(profile) -> list[tuple[int, int, int]]:
 def streak_lines(profile) -> list[str]:
     lines = []
     for k, current, best in streaks(profile):
+        if best == 0:
+            continue  # nothing done yet for this kind: an empty "0 days" line is just noise
         icon, name, _ = KINDS[k]
         fire = "🔥" if current >= 3 else ""
         record = " — рекорд!" if current and current == best and current >= 2 else f" (рекорд {best})"
         lines.append(f"{icon} {name}: {current} дн{fire}{record}")
-    return ["🔥 Серии:", *lines] if lines else []
+    return ["🔥 Серии:", *lines] if lines else ["🔥 Серии начнутся с первой отметки «Выполнено»."]
 
 
 def view_evening(profile) -> tuple[str, dict | None]:

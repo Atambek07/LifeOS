@@ -67,10 +67,9 @@
 
 ### Сайт на телефоне
 
-<img src="docs/screenshots/personal-mobile-dashboard.png" alt="Главная на телефоне" width="200">
-<img src="docs/screenshots/personal-mobile-schedule.png" alt="Расписание на телефоне" width="200">
-<img src="docs/screenshots/personal-mobile-tasks.png" alt="Задачи на телефоне" width="200">
-<img src="docs/screenshots/personal-mobile-more.png" alt="Раздел «Ещё» на телефоне" width="200">
+| Главная | Расписание | Задачи | Ещё |
+| --- | --- | --- | --- |
+| ![Главная на телефоне](docs/screenshots/personal-mobile-dashboard.png) | ![Расписание на телефоне](docs/screenshots/personal-mobile-schedule.png) | ![Задачи на телефоне](docs/screenshots/personal-mobile-tasks.png) | ![Раздел «Ещё» на телефоне](docs/screenshots/personal-mobile-more.png) |
 
 <details><summary>Ранние версии (фазы 0–4), включая скрытые сейчас модули</summary>
 
@@ -96,10 +95,9 @@
 | **Вход** | **Настройки** |
 | ![Вход](docs/screenshots/01-login-light.png) | ![Настройки](docs/screenshots/04-settings-light.png) |
 
-<img src="docs/screenshots/phase3-mobile-assistant.png" alt="AI-ассистент на телефоне" width="200">
-<img src="docs/screenshots/phase2-mobile-habits.png" alt="Привычки на телефоне" width="200">
-<img src="docs/screenshots/phase1-mobile-tasks.png" alt="Задачи на телефоне" width="200">
-<img src="docs/screenshots/08-dashboard-mobile.png" alt="Главная на телефоне" width="200">
+| AI-ассистент | Привычки | Задачи | Главная |
+| --- | --- | --- | --- |
+| ![AI-ассистент на телефоне](docs/screenshots/phase3-mobile-assistant.png) | ![Привычки на телефоне](docs/screenshots/phase2-mobile-habits.png) | ![Задачи на телефоне](docs/screenshots/phase1-mobile-tasks.png) | ![Главная на телефоне](docs/screenshots/08-dashboard-mobile.png) |
 
 </details>
 

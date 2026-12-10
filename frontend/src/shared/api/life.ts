@@ -33,6 +33,16 @@ export interface Expense {
   spent_on: string;
 }
 
+/** Decimals come as strings from serializers and as numbers from aggregates. */
+export type Num = string | number;
+
+export interface Income {
+  id: string;
+  amount: string;
+  note: string;
+  received_on: string;
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -48,11 +58,17 @@ export interface LifeData {
   exams: Exam[];
   money: {
     currency: string;
-    monthly_limit: string;
-    month_total: string;
-    today_total: string;
-    by_category: Array<{ category: ExpenseCategory; label: string; total: string }>;
+    monthly_limit: Num;
+    month_total: Num;
+    today_total: Num;
+    prev_month_total: Num;
+    prev_month_same_day: Num;
+    month_income: Num;
+    by_category: Array<{ category: ExpenseCategory; label: string; total: Num }>;
+    category_limits: Partial<Record<ExpenseCategory, Num>>;
+    daily: Array<{ date: string; total: Num }>;
     expenses: Expense[];
+    incomes: Income[];
   };
   sleep: Array<{ date: string; quality: 1 | 2 | 3 }>;
   contacts: Contact[];
@@ -69,9 +85,15 @@ export const lifeApi = {
   removeExam: (id: string) => api.delete(`/life/exams/${id}/`),
   addExpense: (input: { amount: string; note: string; category?: ExpenseCategory }) =>
     api.post<Expense>('/life/expenses/', input),
+  editExpense: (
+    id: string,
+    input: { amount: string; note: string; category: ExpenseCategory; spent_on: string },
+  ) => api.patch<Expense>(`/life/expenses/${id}/`, input),
   removeExpense: (id: string) => api.delete(`/life/expenses/${id}/`),
-  setBudget: (monthly_limit: string) =>
-    request<unknown>('/life/budget/', { method: 'PUT', body: { monthly_limit } }),
+  addIncome: (input: { amount: string; note: string }) => api.post<Income>('/life/incomes/', input),
+  removeIncome: (id: string) => api.delete(`/life/incomes/${id}/`),
+  setBudget: (body: { monthly_limit?: string; category_limits?: Record<string, string> }) =>
+    request<unknown>('/life/budget/', { method: 'PUT', body }),
   rateSleep: (date: string, quality: number) =>
     request<unknown>('/life/sleep/', { method: 'PUT', body: { date, quality } }),
   addContact: (input: { name: string; birthday?: string; every_days?: number | null }) =>

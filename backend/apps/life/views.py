@@ -6,6 +6,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.db.models import Sum
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
@@ -13,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.life import services
-from apps.life.models import Contact, Exam, Expense, ExpenseCategory, SleepRating
+from apps.life.models import CategoryLimit, Contact, Exam, Expense, ExpenseCategory, Income, SleepRating
 from apps.prayers.models import PrayerSettings
 from common.exceptions import NotFoundError
 from common.idempotency import idempotent
@@ -48,6 +49,12 @@ class ExpenseSerializer(serializers.ModelSerializer):
         fields = ["id", "amount", "category", "category_label", "note", "spent_on"]
 
 
+class IncomeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Income
+        fields = ["id", "amount", "note", "received_on"]
+
+
 class ContactSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contact
@@ -70,10 +77,32 @@ class ExpenseWrite(serializers.Serializer):
     category = serializers.ChoiceField(choices=ExpenseCategory.choices, required=False)
 
 
+class ExpenseEdit(serializers.Serializer):
+    amount = serializers.CharField(max_length=20, required=False)
+    note = serializers.CharField(max_length=200, allow_blank=True, required=False)
+    category = serializers.ChoiceField(choices=ExpenseCategory.choices, required=False)
+    spent_on = serializers.DateField(required=False)
+
+
+class IncomeWrite(serializers.Serializer):
+    amount = serializers.CharField(max_length=20)
+    note = serializers.CharField(max_length=200, allow_blank=True, default="")
+    received_on = serializers.DateField(required=False)
+
+
+LIMIT = {"max_digits": 12, "decimal_places": 2, "min_value": Decimal(0), "max_value": Decimal("10000000")}
+
+
 class BudgetWrite(serializers.Serializer):
-    monthly_limit = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal(0), max_value=Decimal("10000000")
-    )
+    monthly_limit = serializers.DecimalField(**LIMIT, required=False)
+    # category → limit; 0 removes the category limit
+    category_limits = serializers.DictField(child=serializers.DecimalField(**LIMIT), required=False)
+
+    def validate_category_limits(self, value: dict) -> dict:
+        bad = set(value) - set(ExpenseCategory.values)
+        if bad:
+            raise serializers.ValidationError(f"Unknown categories: {', '.join(sorted(bad))}.")
+        return value
 
 
 class SleepWrite(serializers.Serializer):
@@ -96,6 +125,15 @@ class LifeView(APIView):
         day = services.today(user)
         b = services.budget(user)
         total, by_cat = services.month_spent(user)
+        first = day.replace(day=1)
+        prev_first = (first - timedelta(days=1)).replace(day=1)
+        prev_total, _ = services.month_spent(user, prev_first)
+        # the same number of days into last month, for a fair "so far" comparison
+        prev_cut = min(prev_first + timedelta(days=day.day - 1), first - timedelta(days=1))
+        prev_same_day = Expense.objects.filter(
+            user=user, spent_on__gte=prev_first, spent_on__lte=prev_cut
+        ).aggregate(s=Sum("amount"))["s"] or Decimal(0)
+        month_qs = Expense.objects.filter(user=user, spent_on__gte=first)
         labels = dict(ExpenseCategory.choices)
         contacts = [
             {
@@ -119,8 +157,19 @@ class LifeView(APIView):
                     "by_category": [
                         {"category": c, "label": labels.get(c, c), "total": t} for c, t in by_cat
                     ],
-                    "expenses": ExpenseSerializer(
-                        Expense.objects.filter(user=user, spent_on__gte=day.replace(day=1)), many=True
+                    "expenses": ExpenseSerializer(month_qs, many=True).data,
+                    "prev_month_total": prev_total,
+                    "prev_month_same_day": prev_same_day,
+                    "daily": [
+                        {"date": r["spent_on"], "total": r["total"]}
+                        for r in month_qs.order_by().values("spent_on").annotate(total=Sum("amount"))
+                    ],
+                    "category_limits": {
+                        r.category: r.monthly_limit for r in CategoryLimit.objects.filter(user=user)
+                    },
+                    "month_income": services.month_income(user, first),
+                    "incomes": IncomeSerializer(
+                        Income.objects.filter(user=user, received_on__gte=first), many=True
                     ).data,
                 },
                 "sleep": list(
@@ -170,6 +219,19 @@ class ExpenseListView(APIView):
 
 
 class ExpenseDetailView(APIView):
+    @extend_schema(request=ExpenseEdit, responses={200: ExpenseSerializer})
+    def patch(self, request: Request, pk: str) -> Response:
+        e = _get(Expense, request.user, pk)
+        d = _input(ExpenseEdit, request)
+        if "amount" in d:
+            d["amount"] = services.parse_amount(d["amount"])
+        if d.get("spent_on") and d["spent_on"] > services.today(request.user):
+            raise serializers.ValidationError({"spent_on": ["The date is in the future."]})
+        for k, v in d.items():
+            setattr(e, k, v.strip() if k == "note" else v)
+        e.save()
+        return Response(ExpenseSerializer(e).data)
+
     @extend_schema(responses={204: None})
     def delete(self, request: Request, pk: str) -> Response:
         _get(Expense, request.user, pk).delete()
@@ -180,9 +242,42 @@ class BudgetView(APIView):
     @extend_schema(request=BudgetWrite, responses={200: dict})
     def put(self, request: Request) -> Response:
         b = services.budget(request.user)
-        b.monthly_limit = _input(BudgetWrite, request)["monthly_limit"]
-        b.save(update_fields=["monthly_limit", "updated_at"])
+        d = _input(BudgetWrite, request)
+        if "monthly_limit" in d:
+            b.monthly_limit = d["monthly_limit"]
+            b.save(update_fields=["monthly_limit", "updated_at"])
+        for cat, limit in d.get("category_limits", {}).items():
+            if limit:
+                CategoryLimit.objects.update_or_create(
+                    user=request.user, category=cat, defaults={"monthly_limit": limit}
+                )
+            else:
+                CategoryLimit.objects.filter(user=request.user, category=cat).delete()
         return Response({"monthly_limit": b.monthly_limit, "currency": b.currency})
+
+
+class IncomeListView(APIView):
+    @extend_schema(request=IncomeWrite, responses={201: IncomeSerializer})
+    @idempotent
+    def post(self, request: Request) -> Response:
+        d = _input(IncomeWrite, request)
+        day = d.get("received_on") or services.today(request.user)
+        if day > services.today(request.user):
+            raise serializers.ValidationError({"received_on": ["The date is in the future."]})
+        row = Income.objects.create(
+            user=request.user,
+            amount=services.parse_amount(d["amount"]),
+            note=d["note"].strip(),
+            received_on=day,
+        )
+        return Response(IncomeSerializer(row).data, status=status.HTTP_201_CREATED)
+
+
+class IncomeDetailView(APIView):
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, pk: str) -> Response:
+        _get(Income, request.user, pk).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class SleepView(APIView):

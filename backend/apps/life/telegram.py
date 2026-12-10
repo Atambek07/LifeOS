@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from apps.life import services as life
-from apps.life.models import Contact, Exam, Expense, ExpenseCategory, SleepRating
+from apps.life.models import CategoryLimit, Contact, Exam, Expense, ExpenseCategory, SleepRating
 from apps.notifications import bot
 
 log = logging.getLogger(__name__)
@@ -149,9 +149,16 @@ def on_expense(profile, m) -> tuple[str, dict]:
     b = life.budget(profile.user)
     label = ExpenseCategory(e.category).label
     text = f"💸 {life.money(e.amount, b.currency)} · {label}" + (f" · {e.note}" if e.note else "")
-    return text + "\n" + _limit_line(profile), {
-        "inline_keyboard": [[{"text": "↩️ Отменить", "callback_data": f"mx:{e.id}"}]]
-    }
+    text += "\n" + _limit_line(profile)
+    cap = CategoryLimit.objects.filter(user=profile.user, category=e.category).first()
+    if cap:
+        spent = dict(life.month_spent(profile.user)[1]).get(e.category, Decimal(0))
+        got, of = life.money(spent, b.currency), life.money(cap.monthly_limit, b.currency)
+        if spent > cap.monthly_limit:
+            text += f"\n🔴 {label}: {got} — лимит {of} превышен"
+        elif spent >= cap.monthly_limit * Decimal("0.8"):
+            text += f"\n🟡 {label}: {got} из {of}"
+    return text, {"inline_keyboard": [[{"text": "↩️ Отменить", "callback_data": f"mx:{e.id}"}]]}
 
 
 def on_undo_expense(profile, parts, msg):

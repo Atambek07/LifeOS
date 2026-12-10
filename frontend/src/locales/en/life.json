@@ -43,7 +43,21 @@
     "save": "Save",
     "limit": "Monthly limit",
     "limitLabel": "Limit (0 = none)",
-    "saveLimit": "Save limit"
+    "saveLimit": "Save limit",
+    "more": "{{value}}% more than by this day last month",
+    "less": "{{value}}% less than by this day last month",
+    "balance": "Income − spending",
+    "income": "income {{value}}",
+    "daily": "Spending by day",
+    "edit": "Edit expense {{value}}",
+    "editTitle": "Edit expense",
+    "date": "Date",
+    "saveEdit": "Save changes",
+    "cancel": "Cancel",
+    "incomes": "Income this month",
+    "incomeNote": "From (stipend, side job)",
+    "addIncome": "Log income",
+    "categoryLimits": "Category limits (0 = none)"
   },
   "categories": {
     "FOOD": "🍽 Food",
@@ -115,5 +129,6 @@
       "maghrib": "Maghrib",
       "isha": "Isha"
     }
-  }
+  },
+  "saved": "Saved."
 }

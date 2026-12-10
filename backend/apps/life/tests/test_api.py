@@ -138,3 +138,48 @@ def test_spirit_settings_replan_and_quran(api_client, user):
 
     q = api_client.post(f"{URL}quran/", {"pages": 5}, format="json").json()
     assert float(q["done"]) == 5 and float(q["total"]) == 604
+
+
+def test_money_edit_income_limits_and_compare(api_client, user):
+    from apps.life.models import Expense
+
+    e = api_client.post(f"{URL}expenses/", {"amount": "100", "note": "кофе"}, format="json").json()
+    res = api_client.patch(
+        f"{URL}expenses/{e['id']}/", {"amount": "120,5", "note": " чай ", "category": "FUN"}, format="json"
+    )
+    assert res.status_code == 200, res.json()
+    assert (
+        res.json()["amount"] == "120.50" and res.json()["note"] == "чай" and res.json()["category"] == "FUN"
+    )
+    tomorrow = (life.today(user) + timedelta(days=1)).isoformat()
+    assert (
+        api_client.patch(f"{URL}expenses/{e['id']}/", {"spent_on": tomorrow}, format="json").status_code
+        == 400
+    )
+    assert api_client.patch(f"{URL}expenses/{e['id']}/", {"amount": "NaN"}, format="json").status_code == 400
+
+    # last month: one expense early in the month, one late
+    first = life.today(user).replace(day=1)
+    prev = (first - timedelta(days=1)).replace(day=1)
+    Expense.objects.create(user=user, amount=50, spent_on=prev, category="FOOD")
+    Expense.objects.create(user=user, amount=900, spent_on=first - timedelta(days=1), category="FOOD")
+
+    i = api_client.post(f"{URL}incomes/", {"amount": "15000", "note": "стипендия"}, format="json")
+    assert i.status_code == 201, i.json()
+    assert (
+        api_client.put(
+            f"{URL}budget/", {"category_limits": {"FUN": "100", "FOOD": "0"}}, format="json"
+        ).status_code
+        == 200
+    )
+    assert (
+        api_client.put(f"{URL}budget/", {"category_limits": {"XXX": "1"}}, format="json").status_code == 400
+    )
+
+    m = api_client.get(URL).json()["money"]
+    assert float(m["month_income"]) == 15000 and m["incomes"][0]["note"] == "стипендия"
+    assert float(m["prev_month_total"]) == 950
+    assert float(m["prev_month_same_day"]) in (50, 950)  # 950 only when today is the month's last day
+    assert {k: float(v) for k, v in m["category_limits"].items()} == {"FUN": 100}
+    assert [(d["date"], float(d["total"])) for d in m["daily"]] == [(life.today(user).isoformat(), 120.5)]
+    assert api_client.delete(f"{URL}incomes/{i.json()['id']}/").status_code == 204

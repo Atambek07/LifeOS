@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import Sum
 
 from apps.accounts.models import Category, User
-from apps.life.models import Budget, Contact, Exam, Expense, ExpenseCategory, SleepRating
+from apps.life.models import Budget, Contact, Exam, Expense, ExpenseCategory, Income, SleepRating
 from common.exceptions import DomainValidationError
 
 M = timedelta(minutes=1)
@@ -233,9 +233,10 @@ def guess_category(note: str) -> str:
     )
 
 
-def expense_add(user: User, amount_text: str, note: str) -> Expense:
+def parse_amount(text: str) -> Decimal:
+    """«1 200,50» → Decimal("1200.50"); rejects NaN, ≤ 0, sub-cent and absurd amounts."""
     try:
-        amount = Decimal(amount_text.replace(",", ".").replace(" ", ""))
+        amount = Decimal(str(text).replace(",", ".").replace(" ", ""))
     except InvalidOperation as e:
         raise DomainValidationError(details={"amount": ["Not a number."]}) from e
     if not amount.is_finite():  # NaN / Infinity parse but break comparisons
@@ -243,6 +244,11 @@ def expense_add(user: User, amount_text: str, note: str) -> Expense:
     amount = amount.quantize(Decimal("0.01"))
     if amount <= 0 or amount > Decimal("10000000"):
         raise DomainValidationError(details={"amount": ["Out of range."]})
+    return amount
+
+
+def expense_add(user: User, amount_text: str, note: str) -> Expense:
+    amount = parse_amount(amount_text)
     note = note.strip()[:200]
     return Expense.objects.create(
         user=user, amount=amount, note=note, category=guess_category(note), spent_on=today(user)
@@ -262,6 +268,12 @@ def month_spent(user: User, first: date | None = None) -> tuple[Decimal, list[tu
         for row in qs.values("category").annotate(total=Sum("amount")).order_by("-total")
     ]
     return sum((t for _, t in by_cat), Decimal(0)), by_cat
+
+
+def month_income(user: User, first: date) -> Decimal:
+    nxt = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    qs = Income.objects.filter(user=user, received_on__gte=first, received_on__lt=nxt)
+    return qs.aggregate(s=Sum("amount"))["s"] or Decimal(0)
 
 
 def day_spent(user: User, day: date) -> Decimal:

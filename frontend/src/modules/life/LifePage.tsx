@@ -24,9 +24,10 @@ import {
   SelectField,
   TextField,
 } from '@/shared/components/ui';
+import { ColumnChart } from '@/shared/components/charts';
 import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
 import { usePrefs } from '@/shared/hooks/usePrefs';
-import { addDays, daysBetween, formatKey, formatTime } from '@/shared/utils/datetime';
+import { addDays, daysBetween, formatKey, formatTime, startOfMonth } from '@/shared/utils/datetime';
 
 import s from './life.module.css';
 
@@ -232,31 +233,70 @@ function Study({ data }: { data: LifeData }) {
 
 /* ---------------------------------------------------------------- money */
 
+type ExpenseForm = {
+  id: string | null;
+  amount: string;
+  note: string;
+  category: ExpenseCategory | '';
+  spent_on: string;
+};
+
 function Money({ data }: { data: LifeData }) {
   const { t } = useTranslation('life');
   const errorMessage = useErrorMessage();
+  const prefs = usePrefs();
   const day = useDay();
   const m = data.money;
   const limit = Number(m.monthly_limit);
   const total = Number(m.month_total);
-  const [form, setForm] = useState<{
-    amount: string;
-    note: string;
-    category: ExpenseCategory | '';
-  }>({ amount: '', note: '', category: '' });
+  const income = Number(m.month_income);
+  const prev = Number(m.prev_month_same_day);
+  const blank: ExpenseForm = { id: null, amount: '', note: '', category: '', spent_on: data.today };
+  const [form, setForm] = useState<ExpenseForm>(blank);
+  const [inc, setInc] = useState({ amount: '', note: '' });
   const [budget, setBudget] = useState(limit ? String(limit) : '');
-  const add = useLifeMutation(
+  const [catLimits, setCatLimits] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      EXPENSE_CATEGORIES.map((c) => [
+        c,
+        m.category_limits[c] ? String(Number(m.category_limits[c])) : '',
+      ]),
+    ),
+  );
+  const save = useLifeMutation(
     () =>
-      lifeApi.addExpense({
-        amount: form.amount,
-        note: form.note,
-        category: form.category || undefined,
-      }),
-    () => setForm({ amount: '', note: '', category: '' }),
+      form.id && form.category
+        ? lifeApi.editExpense(form.id, {
+            amount: form.amount,
+            note: form.note,
+            category: form.category,
+            spent_on: form.spent_on,
+          })
+        : lifeApi.addExpense({
+            amount: form.amount,
+            note: form.note,
+            category: form.category || undefined,
+          }),
+    () => setForm(blank),
   );
   const remove = useLifeMutation(lifeApi.removeExpense);
-  const saveBudget = useLifeMutation(() => lifeApi.setBudget(budget || '0'));
+  const addIncome = useLifeMutation(
+    () => lifeApi.addIncome(inc),
+    () => setInc({ amount: '', note: '' }),
+  );
+  const removeIncome = useLifeMutation(lifeApi.removeIncome);
+  const saveBudget = useLifeMutation(() =>
+    lifeApi.setBudget({
+      monthly_limit: budget || '0',
+      category_limits: Object.fromEntries(Object.entries(catLimits).map(([c, v]) => [c, v || '0'])),
+    }),
+  );
   const cur = (v: string | number) => `${num(v)} ${m.currency}`;
+  const daily = new Map(m.daily.map((d) => [d.date, Number(d.total)]));
+  const monthDays = Array.from({ length: Number(data.today.slice(8, 10)) }, (_, k) =>
+    addDays(startOfMonth(data.today), k),
+  );
+  const diff = prev ? Math.round((100 * (total - prev)) / prev) : null;
 
   return (
     <>
@@ -268,10 +308,18 @@ function Money({ data }: { data: LifeData }) {
         <div className={styles.stat}>
           <dt>{t('money.month')}</dt>
           <dd>{cur(total)}</dd>
+          {diff !== null ? (
+            <small>{t(diff > 0 ? 'money.more' : 'money.less', { value: Math.abs(diff) })}</small>
+          ) : null}
         </div>
         <div className={styles.stat}>
           <dt>{t('money.left')}</dt>
           <dd>{limit ? cur(limit - total) : '—'}</dd>
+        </div>
+        <div className={styles.stat}>
+          <dt>{t('money.balance')}</dt>
+          <dd>{income ? cur(income - total) : '—'}</dd>
+          {income ? <small>{t('money.income', { value: cur(income) })}</small> : null}
         </div>
       </dl>
       {limit ? (
@@ -289,6 +337,26 @@ function Money({ data }: { data: LifeData }) {
           />
         </div>
       ) : null}
+      {m.daily.length ? (
+        <section className={styles.panel} aria-labelledby="daily-title">
+          <h3 id="daily-title">{t('money.daily')}</h3>
+          <ColumnChart
+            ariaLabel={t('money.daily')}
+            tableLabel={t('money.daily')}
+            format={(v) => cur(v)}
+            data={monthDays.map((d) => ({
+              key: d,
+              label: d.slice(8, 10).replace(/^0/, ''),
+              title: formatKey(d, prefs.language, {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              }),
+              value: daily.get(d) ?? 0,
+            }))}
+          />
+        </section>
+      ) : null}
       <div className={styles.split}>
         <section className={styles.panel} aria-labelledby="exp-title">
           <h2 id="exp-title">
@@ -296,18 +364,39 @@ function Money({ data }: { data: LifeData }) {
           </h2>
           {m.by_category.length ? (
             <div className={styles.pills} aria-label={t('money.byCategory')}>
-              {m.by_category.map((c) => (
-                <span key={c.category} className={styles.chip}>
-                  {c.label} · {cur(c.total)}
-                </span>
-              ))}
+              {m.by_category.map((c) => {
+                const cap = Number(m.category_limits[c.category] ?? 0);
+                return (
+                  <span
+                    key={c.category}
+                    className={styles.chip}
+                    data-tone={cap && Number(c.total) > cap ? 'danger' : undefined}
+                  >
+                    {c.label} · {cur(c.total)}
+                    {cap ? ` / ${num(cap)}` : ''}
+                  </span>
+                );
+              })}
             </div>
           ) : null}
           {m.expenses.length ? (
             <ul className={styles.list}>
               {m.expenses.map((x) => (
-                <li key={x.id} className={styles.item}>
-                  <div className={s.info}>
+                <li key={x.id} className={styles.item} data-editing={form.id === x.id || undefined}>
+                  <button
+                    type="button"
+                    className={styles.itemLink}
+                    onClick={() =>
+                      setForm({
+                        id: x.id,
+                        amount: String(Number(x.amount)),
+                        note: x.note,
+                        category: x.category,
+                        spent_on: x.spent_on,
+                      })
+                    }
+                    aria-label={t('money.edit', { value: cur(x.amount) })}
+                  >
                     <strong>
                       {cur(x.amount)}
                       {x.note ? ` · ${x.note}` : ''}
@@ -315,7 +404,7 @@ function Money({ data }: { data: LifeData }) {
                     <small>
                       {day(x.spent_on)} · {x.category_label}
                     </small>
-                  </div>
+                  </button>
                   <button
                     type="button"
                     className={styles.iconBtn}
@@ -334,12 +423,12 @@ function Money({ data }: { data: LifeData }) {
         </section>
         <aside className={styles.stack}>
           <section className={styles.panel} aria-labelledby="exp-form">
-            <h2 id="exp-form">{t('money.add')}</h2>
+            <h2 id="exp-form">{form.id ? t('money.editTitle') : t('money.add')}</h2>
             <form
               className={styles.stack}
               onSubmit={(e) => {
                 e.preventDefault();
-                add.mutate(undefined);
+                save.mutate(undefined);
               }}
             >
               <TextField
@@ -359,18 +448,91 @@ function Money({ data }: { data: LifeData }) {
                 label={t('money.category')}
                 value={form.category}
                 options={[
-                  { value: '', label: t('money.auto') },
+                  ...(form.id ? [] : [{ value: '', label: t('money.auto') }]),
                   ...EXPENSE_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })),
                 ]}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, category: e.target.value as ExpenseCategory | '' }))
                 }
               />
-              <Button type="submit" loading={add.isPending} disabled={!form.amount.trim()}>
-                {t('money.save')}
+              {form.id ? (
+                <TextField
+                  label={t('money.date')}
+                  type="date"
+                  max={data.today}
+                  value={form.spent_on}
+                  required
+                  onChange={(e) => setForm((f) => ({ ...f, spent_on: e.target.value }))}
+                />
+              ) : null}
+              <Button type="submit" loading={save.isPending} disabled={!form.amount.trim()}>
+                {form.id ? t('money.saveEdit') : t('money.save')}
+              </Button>
+              {form.id ? (
+                <Button variant="secondary" onClick={() => setForm(blank)}>
+                  {t('money.cancel')}
+                </Button>
+              ) : null}
+            </form>
+            {save.error ? <Alert>{errorMessage(save.error)}</Alert> : null}
+          </section>
+          <section className={styles.panel} aria-labelledby="income-form">
+            <h2 id="income-form">{t('money.incomes')}</h2>
+            <form
+              className={styles.stack}
+              onSubmit={(e) => {
+                e.preventDefault();
+                addIncome.mutate(undefined);
+              }}
+            >
+              <TextField
+                label={`${t('money.amount')}, ${m.currency}`}
+                inputMode="decimal"
+                value={inc.amount}
+                required
+                onChange={(e) => setInc((f) => ({ ...f, amount: e.target.value }))}
+              />
+              <TextField
+                label={t('money.incomeNote')}
+                value={inc.note}
+                maxLength={200}
+                onChange={(e) => setInc((f) => ({ ...f, note: e.target.value }))}
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                loading={addIncome.isPending}
+                disabled={!inc.amount.trim()}
+              >
+                {t('money.addIncome')}
               </Button>
             </form>
-            {add.error ? <Alert>{errorMessage(add.error)}</Alert> : null}
+            {m.incomes.length ? (
+              <ul className={styles.list}>
+                {m.incomes.map((x) => (
+                  <li key={x.id} className={styles.item}>
+                    <div className={s.info}>
+                      <strong>
+                        +{cur(x.amount)}
+                        {x.note ? ` · ${x.note}` : ''}
+                      </strong>
+                      <small>{day(x.received_on)}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.iconBtn}
+                      onClick={() => removeIncome.mutate(x.id)}
+                      aria-label={t('delete')}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {addIncome.error || removeIncome.error ? (
+              <Alert>{errorMessage(addIncome.error ?? removeIncome.error)}</Alert>
+            ) : null}
           </section>
           <section className={styles.panel} aria-labelledby="budget-form">
             <h2 id="budget-form">{t('money.limit')}</h2>
@@ -388,10 +550,26 @@ function Money({ data }: { data: LifeData }) {
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
               />
+              <details>
+                <summary className={styles.subtle}>{t('money.categoryLimits')}</summary>
+                <div className={styles.stack}>
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <TextField
+                      key={c}
+                      label={t(`categories.${c}`)}
+                      type="number"
+                      min={0}
+                      value={catLimits[c] ?? ''}
+                      onChange={(e) => setCatLimits((x) => ({ ...x, [c]: e.target.value }))}
+                    />
+                  ))}
+                </div>
+              </details>
               <Button type="submit" variant="secondary" loading={saveBudget.isPending}>
                 {t('money.saveLimit')}
               </Button>
             </form>
+            {saveBudget.isSuccess ? <p className={styles.subtle}>{t('saved')}</p> : null}
             {saveBudget.error ? <Alert>{errorMessage(saveBudget.error)}</Alert> : null}
           </section>
         </aside>

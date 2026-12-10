@@ -95,10 +95,25 @@ services:
     image: *backend-image
     environment: *backend-env
     command: celery -A config worker -Q default,ai,reports -l info
-    volumes: ["../../backend:/app"]
+    volumes: ["../../backend:/app", "../../backups:/backups:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+
+  # Daily pg_dump into ./backups; the worker reads the folder to watch the newest dump's age.
+  # Old dumps are not pruned (a dump is about a megabyte): clean the folder by hand when you like.
+  backup:
+    <<: *backend-extra
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: lifeos
+      PGPASSWORD: lifeos
+      PGDATABASE: lifeos
+    command: ["sh", "-c", "while true; do pg_dump -Fc -f /backups/lifeos-$$(date -u +%Y%m%dT%H%M%SZ).dump && echo backup done; sleep 86400; done"]
+    volumes: ["../../backups:/backups"]
+    depends_on:
+      db: { condition: service_healthy }
 
   telegram:
     <<: *backend-extra
@@ -106,7 +121,7 @@ services:
     image: *backend-image
     environment: *backend-env
     command: python manage.py telegram_bot
-    volumes: ["../../backend:/app"]
+    volumes: ["../../backend:/app", "../../backups:/backups:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 

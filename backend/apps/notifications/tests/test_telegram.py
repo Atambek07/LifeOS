@@ -335,3 +335,22 @@ def test_completing_the_day_celebrates(linked, calls):
     bot.handle_update(press(f"ne:{today.id}"))
     answer = next(p for m, p in calls if m == "answerCallbackQuery")["text"]
     assert answer == "🔥 🗣 English: серия 2 дн — рекорд!"
+
+
+@pytest.mark.django_db
+def test_watchdog_alerts_once_and_status_lists_checks(linked, calls, settings, tmp_path):
+    from django.core.cache import cache
+
+    from apps.notifications import health
+    from apps.prayers.models import PrayerSettings
+
+    cache.clear()
+    settings.BACKUP_DIR = str(tmp_path)  # empty folder: no backup yet
+    PrayerSettings.objects.create(user=linked)  # no prayer events for tomorrow
+    health.mark_reminders_ran()
+    codes = {code: ok for code, ok, _ in health.checks()}
+    assert codes == {"reminders": True, "backup": False, "prayers": False}
+    assert health.alert() == 2
+    assert health.alert() == 0  # same problems: no repeat within 6 hours
+    (tmp_path / "lifeos-20261211T000000Z.dump").write_bytes(b"x")
+    assert "✅ Бэкап базы" in health.status_text()

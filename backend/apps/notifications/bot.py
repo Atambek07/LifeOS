@@ -40,6 +40,7 @@ COMMANDS = [
     {"command": "week", "description": "Статистика недели"},
     {"command": "tasks", "description": "Открытые задачи"},
     {"command": "profile", "description": "Профиль и настройки"},
+    {"command": "status", "description": "Всё ли работает"},
 ]
 PRAYER_PREFIXES = ("Намаз", "Жума")
 STATUS_ICON = {"DONE": "✅", "MISSED": "❌", "CANCELLED": "🚫"}
@@ -385,6 +386,12 @@ def send_digests(moment: datetime | None = None) -> int:
     return sent
 
 
+def view_status() -> tuple[str, None]:
+    from apps.notifications.health import status_text
+
+    return status_text(), None
+
+
 VIEWS = {
     TODAY: view_today,
     "/today": view_today,
@@ -398,6 +405,7 @@ VIEWS = {
     "/tasks": view_tasks,
     PROFILE: view_profile,
     "/profile": view_profile,
+    "/status": lambda profile: view_status(),
 }
 
 

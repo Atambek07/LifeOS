@@ -40,6 +40,13 @@ def send_daily_digests() -> int:
 
 
 @shared_task
+def health_check() -> int:
+    from apps.notifications import health
+
+    return health.alert()
+
+
+@shared_task
 def purge_old_notifications() -> int:
     deleted, _ = Notification.objects.filter(created_at__lt=now() - timedelta(days=90)).delete()
     return deleted

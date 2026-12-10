@@ -258,6 +258,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.prayers.tasks.extend_prayers",
         "schedule": 6 * 3600.0,
     },
+    "health-check": {
+        "task": "apps.notifications.tasks.health_check",
+        "schedule": 30 * 60.0,
+    },
     "telegram-daily-digests": {
         "task": "apps.notifications.tasks.send_daily_digests",
         "schedule": 60.0,
@@ -270,6 +274,8 @@ CELERY_BEAT_SCHEDULE = {
 
 # --- Telegram (reminders to the user's chat; empty token = off) ------------------------
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
+# Folder with daily pg_dump files whose age the watchdog checks; empty = no backup check.
+BACKUP_DIR = env("BACKUP_DIR", default="/backups")
 
 # --- AI assistant (SDD §9) ----------------------------------------------------------
 # Disabled unless a provider is configured; the rest of LifeOS never depends on it (NFR-013).

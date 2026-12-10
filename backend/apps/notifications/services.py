@@ -148,5 +148,9 @@ def habit_reminders(moment: datetime) -> int:
 
 
 def dispatch_due(moment: datetime | None = None) -> int:
+    from apps.notifications.health import mark_reminders_ran
+
     moment = moment or now()
-    return event_reminders(moment) + habit_reminders(moment)
+    sent = event_reminders(moment) + habit_reminders(moment)
+    mark_reminders_ran()
+    return sent

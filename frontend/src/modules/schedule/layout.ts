@@ -22,6 +22,9 @@ export function layoutDay(events: CalendarEvent[], day: string, timezone: string
   const dayEnd = Date.parse(zonedIso(addDays(day, 1), '00:00', timezone));
   const length = (dayEnd - dayStart) / 60_000;
 
+  // Columns follow real times; the 15-min minimum height is only for drawing, so a 10-min
+  // event right before another one does not squeeze both into half-width columns.
+  const realEnd = new Map<Placed, number>();
   const items = events
     .filter((event) => !event.all_day) // all-day events live in their own row, not the time grid
     .map((event) => {
@@ -30,7 +33,7 @@ export function layoutDay(events: CalendarEvent[], day: string, timezone: string
       if (e <= dayStart || s >= dayEnd) return null;
       const top = Math.max(0, (s - dayStart) / 60_000);
       const bottom = Math.min(length, (e - dayStart) / 60_000);
-      return {
+      const placed: Placed = {
         event,
         top,
         bottom: Math.max(bottom, top + 15),
@@ -38,10 +41,12 @@ export function layoutDay(events: CalendarEvent[], day: string, timezone: string
         columns: 1,
         continuesBefore: s < dayStart,
         continuesAfter: e > dayEnd,
-      } satisfies Placed;
+      };
+      realEnd.set(placed, bottom);
+      return placed;
     })
     .filter((x): x is Placed => x !== null)
-    .sort((a, b) => a.top - b.top || b.bottom - a.bottom);
+    .sort((a, b) => a.top - b.top || realEnd.get(b)! - realEnd.get(a)!);
 
   // Greedy columns inside clusters of transitively overlapping events.
   let cluster: Placed[] = [];
@@ -53,12 +58,12 @@ export function layoutDay(events: CalendarEvent[], day: string, timezone: string
   };
   for (const item of items) {
     if (item.top >= clusterEnd && cluster.length) flush();
-    const taken = new Set(cluster.filter((p) => p.bottom > item.top).map((p) => p.column));
+    const taken = new Set(cluster.filter((p) => realEnd.get(p)! > item.top).map((p) => p.column));
     let column = 0;
     while (taken.has(column)) column++;
     item.column = column;
     cluster.push(item);
-    clusterEnd = Math.max(clusterEnd, item.bottom);
+    clusterEnd = Math.max(clusterEnd, realEnd.get(item)!);
   }
   if (cluster.length) flush();
   return items;

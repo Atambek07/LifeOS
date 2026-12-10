@@ -44,7 +44,7 @@ services:
       POSTGRES_DB: lifeos
       POSTGRES_USER: lifeos
       POSTGRES_PASSWORD: lifeos
-    ports: ["5434:5432"]
+    ports: ["27342:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U lifeos -d lifeos"]
@@ -54,7 +54,7 @@ services:
   redis:
     <<: *backend-extra
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["27343:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -77,7 +77,7 @@ services:
     build: *backend-build
     image: *backend-image
     environment: *backend-env
-    ports: ["8000:8000"]
+    ports: ["27341:8000"]
     volumes: ["../../backend:/app"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -116,7 +116,7 @@ services:
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
-    ports: ["5173:5173"]
+    ports: ["27340:27340"]
     volumes:
       - ../../frontend:/app
       - frontend_node_modules:/app/node_modules
@@ -125,7 +125,7 @@ services:
   mailpit:
     <<: *backend-extra
     image: axllent/mailpit:v1.21
-    ports: ["8025:8025", "1025:1025"]
+    ports: ["27344:8025", "27345:1025"]
 
 volumes:
   pgdata:

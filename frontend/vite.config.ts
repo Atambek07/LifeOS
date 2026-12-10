@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8000';
+const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:27341';
 
 export default defineConfig({
   plugins: [react()],
@@ -26,7 +26,8 @@ export default defineConfig({
   },
   server: {
     host: true,
-    port: 5173,
+    port: 27340,
+    strictPort: true,
     // Tailscale MagicDNS names (phone access through `tailscale serve`).
     allowedHosts: ['.ts.net'],
     proxy: { '/api': { target: apiTarget, changeOrigin: false } },

@@ -123,7 +123,7 @@ jobs:
         run: docker compose -f infra/compose/docker-compose.yml up -d --build --wait backend worker frontend # worker runs the AI queue
       - name: Wait for frontend
         run: |
-          for i in $(seq 1 60); do curl -fsS http://localhost:5173 >/dev/null && exit 0; sleep 2; done
+          for i in $(seq 1 60); do curl -fsS http://localhost:27340 >/dev/null && exit 0; sleep 2; done
           docker compose -f infra/compose/docker-compose.yml logs; exit 1
       - name: Playwright
         working-directory: frontend

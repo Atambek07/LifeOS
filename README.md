@@ -111,7 +111,7 @@ bash infra/scripts/lifeos-install-desktop.sh
 
 Личные значения хранятся в `.env` в корне репозитория; `make` и скрипты передают его в compose через `--env-file .env`. Контейнеры объявлены с `restart: unless-stopped` и переживают перезагрузку ноутбука. Лог автозапуска — `~/.local/state/lifeos/stack.log`.
 
-Администратор (Django-админка — http://localhost:8000/admin/) создаётся командой:
+Администратор (Django-админка — http://localhost:27341/admin/) создаётся командой:
 
 ```bash
 docker compose exec backend python manage.py create_admin admin@lifeos.local
@@ -164,7 +164,7 @@ docker compose exec backend python manage.py create_admin admin@lifeos.local
 make up
 ```
 
-Frontend — http://localhost:5173, API — http://localhost:8000/api/v1/, Swagger — http://localhost:8000/api/v1/docs/, письма — http://localhost:8025.
+Frontend — http://localhost:27340, API — http://localhost:27341/api/v1/, Swagger — http://localhost:27341/api/v1/docs/, письма — http://localhost:27344.
 
 ### Без Docker (SQLite)
 
@@ -183,7 +183,7 @@ npm install
 npm run dev
 ```
 
-Vite проксирует `/api` на `http://localhost:8000`, поэтому frontend и API работают с одного origin (cookie и CSRF без CORS).
+Vite проксирует `/api` на `http://localhost:27341`, поэтому frontend и API работают с одного origin (cookie и CSRF без CORS).
 
 ### Без Docker, но с PostgreSQL (Windows, без прав администратора)
 

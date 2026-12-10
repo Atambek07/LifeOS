@@ -68,7 +68,7 @@ def get_provider() -> Any:
             api_key=settings.OPENROUTER_API_KEY,
             model=current_model(),
             # OpenRouter uses these to attribute traffic in its dashboard.
-            extra_headers={"HTTP-Referer": "http://localhost:5173", "X-Title": "LifeOS"},
+            extra_headers={"HTTP-Referer": "http://localhost:27340", "X-Title": "LifeOS"},
         )
     if provider == "ollama":
         from apps.ai_assistant.providers.openai_compatible import OpenAICompatibleProvider

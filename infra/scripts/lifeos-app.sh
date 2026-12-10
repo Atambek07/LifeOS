@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-URL="http://localhost:5173/"
+URL="http://localhost:27340/"
 PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/lifeos/browser"
 
 "$ROOT/infra/scripts/lifeos-start-stack.sh" || true

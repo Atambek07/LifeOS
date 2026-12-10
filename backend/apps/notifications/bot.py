@@ -28,12 +28,15 @@ TODAY, NEXT, PRAYERS, WEEK, TASKS, PROFILE = (
     "📥 Задачи",
     "⚙️ Профиль",
 )
+NOW = "🎯 Что сейчас?"
 MENU = {
-    "keyboard": [[TODAY, NEXT], [PRAYERS, WEEK], [TASKS, PROFILE]],
+    "keyboard": [[NOW], [TODAY, NEXT], [PRAYERS, WEEK], [TASKS, PROFILE]],
     "resize_keyboard": True,
     "is_persistent": True,
 }
 COMMANDS = [
+    {"command": "now", "description": "Что делать прямо сейчас"},
+    {"command": "focus", "description": "Проект недели"},
     {"command": "today", "description": "План на сегодня"},
     {"command": "next", "description": "Что дальше и свободные окна"},
     {"command": "namaz", "description": "Намазы сегодня, отметить"},
@@ -254,6 +257,9 @@ def _open_tasks(profile, limit: int):
 def view_morning(profile) -> tuple[str, None]:
     plan, _ = view_today(profile)
     lines = [f"☀️ Доброе утро, {profile.display_name}!", plan]
+    focus = _focus(profile)
+    if focus:
+        lines.append(f"🗂 Проект недели: {focus.title}")
     top = _open_tasks(profile, 3)
     if top:
         lines.append("Главное из задач:")
@@ -381,9 +387,106 @@ def send_digests(moment: datetime | None = None) -> int:
                 try:
                     _send(profile.telegram_chat_id, body, markup or MENU)
                     sent += 1
+                    if kind == "evening" and now.weekday() == 6:
+                        focus_body, focus_markup = view_focus(profile)
+                        _send(profile.telegram_chat_id, focus_body, focus_markup or MENU)
                 except NET_ERRORS as e:
                     log.warning("digest %s for %s failed: %s", kind, profile.pk, e)
     return sent
+
+
+# Short-window ideas, in the order "another" cycles through them.
+QUICK = [
+    "📖 10 страниц «Скотного двора»",
+    "🗣 5 минут английского: перескажи свой день вслух",
+    "🚶 10 минут пройтись без телефона",
+    "📥 Разобрать входящие задачи",
+    "💧 Вода и разминка шеи и спины",
+]
+DEEP_MINUTES = 25  # a free window this long gets a real task
+
+
+def _focus(profile):
+    from apps.goals.services import focus_get
+
+    return focus_get(user=profile.user, today=_today(profile))
+
+
+def _task_for(profile, minutes: int, skip: int):
+    """The open task that fits a window: focus project first, then priority, then age."""
+    from apps.goals.models import GoalTask
+
+    focus = _focus(profile)
+    linked = set(GoalTask.objects.filter(goal=focus).values_list("task_id", flat=True)) if focus else set()
+    fits = [t for t in _open_tasks(profile, 50) if not t.estimated_minutes or t.estimated_minutes <= minutes]
+    fits.sort(key=lambda t: t.id not in linked)  # stable: keeps the priority order inside each group
+    return fits[skip] if skip < len(fits) else None
+
+
+def view_now(profile, skip: int = 0) -> tuple[str, dict | None]:
+    now = datetime.now(_tz(profile))
+    day = now.date()
+    items = [e for e in _events(profile, day, day + timedelta(days=1)) if not e.all_day and e.end_at > now]
+    current = [e for e in items if e.start_at <= now]
+    upcoming = [e for e in items if e.start_at > now]
+    focus = _focus(profile)
+    again = {"inline_keyboard": [[{"text": "🔄 Другое", "callback_data": f"nw:{skip + 1}"}]]}
+
+    if any(e.title.startswith("Проекты") for e in current) and focus:
+        task = _task_for(profile, 120, skip)
+        lines = [f"💻 Сейчас блок проектов: {focus.title}"]
+        if task:
+            lines.append(f"Сделай: {task.title}")
+            again["inline_keyboard"][0].insert(0, {"text": "✅ Сделал", "callback_data": f"tk:{task.id}"})
+        else:
+            lines.append("Задач у проекта нет. Напиши «+ что сделать» — добавлю в проект.")
+        return "\n".join(lines), again
+    if current:
+        e = current[0]
+        nxt = f"\nДальше: {_hm(upcoming[0].start_at, profile)} {upcoming[0].title}" if upcoming else ""
+        return f"▶️ Сейчас: {e.title} (до {_hm(e.end_at, profile)}).{nxt}", None
+
+    day_end = datetime.combine(day, profile.day_end_time, tzinfo=_tz(profile))
+    until = min([upcoming[0].start_at, day_end]) if upcoming else day_end
+    minutes = int((until - now).total_seconds() // 60)
+    if minutes <= 0:
+        return "🌙 День закончился. Отдыхай — завтра утром пришлю план.", None
+    head = f"🕐 Свободно {minutes} мин" + (
+        f" (до {upcoming[0].title})" if upcoming and upcoming[0].start_at == until else ""
+    )
+    task = _task_for(profile, minutes, skip) if minutes >= DEEP_MINUTES else None
+    if task:
+        tag = f" · {focus.title}" if focus else ""
+        again["inline_keyboard"][0].insert(0, {"text": "✅ Сделал", "callback_data": f"tk:{task.id}"})
+        return f"{head}\n🎯 Сделай: {task.title}{tag}", again
+    return f"{head}\n{QUICK[skip % len(QUICK)]}", again
+
+
+def view_focus(profile) -> tuple[str, dict | None]:
+    from apps.goals.models import Goal
+    from apps.goals.services import focus_week_start
+
+    today = _today(profile)
+    monday = focus_week_start(today)
+    projects = list(
+        Goal.objects.filter(
+            user=profile.user, deleted_at__isnull=True, status="ACTIVE", category__system_key="work"
+        ).order_by("title")[:20]
+    )
+    if not projects:
+        return "Проектов нет. Добавь цель в категории «Работа» в приложении.", None
+    current = _focus(profile)
+    head = f"🗂 Проект на неделю с {monday:%d.%m}" + (f"\nСейчас: {current.title}" if current else "")
+    rows = [
+        [
+            {
+                "text": ("• " if current and p.id == current.id else "") + p.title[:40],
+                "callback_data": f"fc:{p.id}",
+            }
+        ]
+        for p in projects
+    ]
+    return head + "\nВыбери один — блоки «Проекты» на неделе будут про него.", {"inline_keyboard": rows}
 
 
 def view_status() -> tuple[str, None]:
@@ -393,6 +496,9 @@ def view_status() -> tuple[str, None]:
 
 
 VIEWS = {
+    NOW: view_now,
+    "/now": view_now,
+    "/focus": view_focus,
     TODAY: view_today,
     "/today": view_today,
     NEXT: view_next,
@@ -445,6 +551,17 @@ def handle_message(msg: dict) -> None:
             _send(chat_id, "Не получилось сохранить имя.", MENU)
             return
         _send(chat_id, f"Имя изменено: {profile.display_name}", MENU)
+        return
+    if text.startswith("+") and text[1:].strip():
+        from apps.goals.services import goal_link_task
+
+        focus = _focus(profile)
+        if focus is None:
+            _send(chat_id, "Сначала выбери проект недели: /focus", MENU)
+            return
+        task = task_create(user=profile.user, title=text[1:].strip()[:300])
+        goal_link_task(user=profile.user, goal=focus, task=task)
+        _send(chat_id, f"💻 В проект «{focus.title}»: {task.title}", MENU)
         return
     task = task_create(user=profile.user, title=text[:300], inbox=True)
     _send(chat_id, f"📥 Во входящих: {task.title}", MENU)
@@ -534,9 +651,20 @@ def handle_callback(cb: dict) -> None:
                 after = view_evening(profile)
         elif kind == "tk":
             task = Task.objects.filter(id=parts[1], user=profile.user, deleted_at__isnull=True).first()
-            if task is not None:
+            if task is not None and task.status != "COMPLETED":
                 task_complete(user=profile.user, task=task)
                 answer, after = f"✅ {task.title[:40]}", view_tasks(profile)
+        elif kind == "nw" and parts[1].isdigit():
+            answer, after = "🔄", view_now(profile, skip=int(parts[1]))
+        elif kind == "fc":
+            from apps.goals.models import Goal
+            from apps.goals.services import focus_set
+
+            goal = Goal.objects.filter(id=parts[1], user=profile.user, deleted_at__isnull=True).first()
+            if goal is not None:
+                monday = focus_set(user=profile.user, goal=goal, today=_today(profile))
+                answer = f"🗂 {goal.title[:40]} — с {monday:%d.%m}"
+                after = view_focus(profile)
         elif parts == ["pf", "name"]:
             cache.set(_await_key(chat_id), 1, AWAIT_TTL)
             answer = "Напиши новое имя одним сообщением"

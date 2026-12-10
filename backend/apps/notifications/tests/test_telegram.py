@@ -354,3 +354,87 @@ def test_watchdog_alerts_once_and_status_lists_checks(linked, calls, settings, t
     assert health.alert() == 0  # same problems: no repeat within 6 hours
     (tmp_path / "lifeos-20261211T000000Z.dump").write_bytes(b"x")
     assert "✅ Бэкап базы" in health.status_text()
+
+
+def project(user, title="LifeOS"):
+    from apps.accounts.models import Category
+    from apps.goals.services import goal_create
+
+    work = Category.objects.get(user=user, system_key="work")
+    return goal_create(user=user, data={"title": title, "category": work, "progress_type": "TASKS"})
+
+
+def freeze(monkeypatch, hhmm, day=None):
+    """Make the bot believe it is hh:mm today (Bishkek)."""
+    from datetime import datetime as real
+    from datetime import time
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Asia/Bishkek")
+    d = day or real.now(tz).date()
+    fixed = real.combine(d, time.fromisoformat(hhmm), tzinfo=tz)
+
+    class Clock(real):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+
+    monkeypatch.setattr(bot, "datetime", Clock)
+    return d
+
+
+@pytest.mark.django_db
+def test_now_offers_focus_task_in_a_long_window(linked, monkeypatch):
+    from apps.goals.services import focus_set, goal_link_task
+    from apps.tasks.services import task_create
+
+    day = freeze(monkeypatch, "10:00")
+    goal = project(linked)
+    focus_set(user=linked, goal=goal, today=day if day.weekday() != 6 else day - timedelta(days=1))
+    task_create(user=linked, title="Чужая срочная", priority="URGENT")
+    mine = task_create(user=linked, title="Сделать бэкап", priority="LOW")
+    goal_link_task(user=linked, goal=goal, task=mine)
+    text, markup = bot.view_now(linked.profile)
+    assert "Сделай: Сделать бэкап" in text  # the focus project's task wins over priority
+    assert markup["inline_keyboard"][0][0]["callback_data"] == f"tk:{mine.id}"
+
+
+@pytest.mark.django_db
+def test_now_short_window_gives_a_quick_idea(linked, monkeypatch):
+    day = freeze(monkeypatch, "10:00")
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    start = datetime.combine(day, time(10, 15), tzinfo=ZoneInfo("Asia/Bishkek"))
+    Event.objects.create(
+        user=linked, title="Пара", timezone="Asia/Bishkek", start_at=start, end_at=start + timedelta(hours=1)
+    )
+    text, _ = bot.view_now(linked.profile)
+    assert text.startswith("🕐 Свободно 15 мин")
+    assert bot.QUICK[0] in text
+    text2, _ = bot.view_now(linked.profile, skip=1)
+    assert bot.QUICK[1] in text2
+
+
+@pytest.mark.django_db
+def test_focus_picker_and_plus_task(linked, calls, monkeypatch):
+    from apps.goals.models import GoalTask, WeeklyFocus
+
+    goal = project(linked, "ASTL")
+    _text, markup = bot.view_focus(linked.profile)
+    assert markup["inline_keyboard"][0][0]["callback_data"] == f"fc:{goal.id}"
+    bot.handle_update(press(f"fc:{goal.id}"))
+    assert WeeklyFocus.objects.filter(user=linked, goal=goal).exists()
+    monkeypatch.setattr(bot, "_focus", lambda profile: goal)
+    bot.handle_update(msg("+ Разметить полосы"))
+    link = GoalTask.objects.get(goal=goal)
+    assert link.task.title == "Разметить полосы"
+
+
+def test_sunday_choice_is_for_next_week():
+    from datetime import date
+
+    from apps.goals.services import focus_week_start
+
+    assert focus_week_start(date(2026, 12, 13)) == date(2026, 12, 14)  # Sunday -> next Monday
+    assert focus_week_start(date(2026, 12, 16)) == date(2026, 12, 14)  # Wednesday -> this Monday

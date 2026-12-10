@@ -24,7 +24,7 @@
 }
 .sectionIntro p {
   margin-top: 4px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--color-text-muted);
 }
 .fields {
@@ -92,7 +92,7 @@
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
   color: var(--color-text-muted);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
   margin-right: var(--space-4);
 }
@@ -162,7 +162,7 @@
 }
 .catItem > span {
   flex: 1;
-  font-weight: 550;
+  font-weight: 500;
 }
 .catItem button {
   display: grid;

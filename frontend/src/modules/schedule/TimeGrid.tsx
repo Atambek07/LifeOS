@@ -1,13 +1,13 @@
 import { Repeat } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { TIME_TYPE_META } from '@/modules/planning/meta';
 import type { CalendarEvent } from '@/shared/api/types';
 import { useNow, usePrefs, useToday } from '@/shared/hooks/usePrefs';
 import { formatClock, formatKey, formatTime, minutesOfDay } from '@/shared/utils/datetime';
 
-import { eventKey, layoutDay } from './layout';
+import { eventKey, eventsOnDay, layoutDay, ribbonEdges } from './layout';
 import styles from './schedule.module.css';
 
 export const HOUR_PX = 52;
@@ -27,6 +27,7 @@ export function TimeGrid({
   onCreate: (day: string, hhmm: string) => void;
   onOpen: (event: CalendarEvent) => void;
 }) {
+  const { t } = useTranslation('schedule');
   const prefs = usePrefs();
   const today = useToday();
   const now = useNow(60_000);
@@ -40,6 +41,15 @@ export function TimeGrid({
 
   const placed = useMemo(
     () => days.map((day) => layoutDay(events, day, prefs.timezone)),
+    [days, events, prefs.timezone],
+  );
+  const allDay = useMemo(
+    () =>
+      days.map((day) =>
+        eventsOnDay(events, day, prefs.timezone).filter(
+          (e) => e.all_day && e.status !== 'CANCELLED',
+        ),
+      ),
     [days, events, prefs.timezone],
   );
 
@@ -65,6 +75,36 @@ export function TimeGrid({
           </div>
         ))}
       </div>
+      {allDay.some((items) => items.length) ? (
+        <div className={styles.allDayRow}>
+          <span className={styles.allDayLabel}>{t('allDay')}</span>
+          {days.map((day, i) => (
+            <div key={day} className={styles.allDayCell}>
+              {allDay[i]!.map((e) => {
+                const edges = ribbonEdges(e, day, prefs.timezone);
+                // Name the ribbon where it starts and on the first visible day of the range.
+                const labelled = edges.starts || i === 0;
+                return (
+                  <button
+                    type="button"
+                    key={eventKey(e)}
+                    className={styles.ribbon}
+                    data-starts={edges.starts || undefined}
+                    data-ends={edges.ends || undefined}
+                    data-label={labelled || undefined}
+                    style={{ ['--c' as string]: e.color ?? TIME_TYPE_META[e.time_type].color }}
+                    title={e.title}
+                    aria-label={e.title}
+                    onClick={() => onOpen(e)}
+                  >
+                    {labelled ? e.title : null}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className={styles.gridScroll} ref={scroller}>
         <div className={styles.gridBody} style={{ height: 24 * HOUR_PX }}>
           <div className={styles.hours} aria-hidden="true">
@@ -73,6 +113,11 @@ export function TimeGrid({
                 {h ? formatClock(`${String(h).padStart(2, '0')}:00`, prefs.timeFormat) : ''}
               </span>
             ))}
+            {days.includes(today) ? (
+              <span className={styles.nowLabel} style={{ top: (nowMinute / 60) * HOUR_PX }}>
+                {formatTime(now, prefs)}
+              </span>
+            ) : null}
           </div>
           {days.map((day, i) => (
             <div
@@ -91,12 +136,12 @@ export function TimeGrid({
                 style={{ top: (workEnd / 60) * HOUR_PX, bottom: 0 }}
                 aria-hidden="true"
               />
-              {placed[i]!.map((p, index) => {
+              {placed[i]!.map((p) => {
                 const meta = TIME_TYPE_META[p.event.time_type];
                 const color = p.event.color ?? meta.color;
                 const height = ((p.bottom - p.top) / 60) * HOUR_PX;
                 return (
-                  <motion.button
+                  <button
                     type="button"
                     key={eventKey(p.event)}
                     className={styles.block}
@@ -110,9 +155,6 @@ export function TimeGrid({
                       width: `calc(${100 / p.columns}% - 4px)`,
                       ['--c' as string]: color,
                     }}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: Math.min(index * 0.03, 0.3), duration: 0.25 }}
                     onClick={() => onOpen(p.event)}
                   >
                     <strong>
@@ -123,7 +165,7 @@ export function TimeGrid({
                       {formatTime(new Date(p.event.start_at), prefs)} –{' '}
                       {formatTime(new Date(p.event.end_at), prefs)}
                     </span>
-                  </motion.button>
+                  </button>
                 );
               })}
               {day === today ? (

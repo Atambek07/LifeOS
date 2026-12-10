@@ -1,6 +1,6 @@
 {
   "title": "Schedule",
-  "subtitle": "Fixed events, focus blocks and honest free time.",
+  "subtitle": "Fixed events, focus blocks and honest free time",
   "newEvent": "Event",
   "today": "Today",
   "prev": "Previous",
@@ -84,5 +84,6 @@
     "slotMinutes": "{{count}} min",
     "none": "No free windows in your working day.",
     "hint": "Counted inside the working window from your profile settings. Click a window to fill it."
-  }
+  },
+  "allDay": "All day"
 }

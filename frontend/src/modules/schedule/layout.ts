@@ -23,6 +23,7 @@ export function layoutDay(events: CalendarEvent[], day: string, timezone: string
   const length = (dayEnd - dayStart) / 60_000;
 
   const items = events
+    .filter((event) => !event.all_day) // all-day events live in their own row, not the time grid
     .map((event) => {
       const s = Date.parse(event.start_at);
       const e = Date.parse(event.end_at);
@@ -71,5 +72,21 @@ export function eventsOnDay(
 ): CalendarEvent[] {
   const dayStart = Date.parse(zonedIso(day, '00:00', timezone));
   const dayEnd = Date.parse(zonedIso(addDays(day, 1), '00:00', timezone));
-  return events.filter((e) => Date.parse(e.end_at) > dayStart && Date.parse(e.start_at) < dayEnd);
+  return events
+    .filter((e) => Date.parse(e.end_at) > dayStart && Date.parse(e.start_at) < dayEnd)
+    .sort((a, b) => Number(b.all_day) - Number(a.all_day));
+}
+
+/** Where an all-day event sits relative to `day`: lets chips join into one ribbon across days. */
+export function ribbonEdges(
+  event: CalendarEvent,
+  day: string,
+  timezone: string,
+): { starts: boolean; ends: boolean } {
+  const dayStart = Date.parse(zonedIso(day, '00:00', timezone));
+  const dayEnd = Date.parse(zonedIso(addDays(day, 1), '00:00', timezone));
+  return {
+    starts: Date.parse(event.start_at) >= dayStart,
+    ends: Date.parse(event.end_at) <= dayEnd,
+  };
 }

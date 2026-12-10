@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CalendarEvent } from '@/shared/api/types';
 
-import { eventsOnDay, layoutDay } from './layout';
+import { eventsOnDay, layoutDay, ribbonEdges } from './layout';
 
 const TZ = 'Asia/Bishkek'; // UTC+6, no DST
 
@@ -63,5 +63,17 @@ describe('layoutDay', () => {
     expect(today).toMatchObject({ top: 23 * 60, bottom: 24 * 60, continuesAfter: true });
     expect(tomorrow).toMatchObject({ top: 0, bottom: 120, continuesBefore: true });
     expect(eventsOnDay([late], '2026-11-20', TZ)).toEqual([]);
+  });
+
+  it('keeps all-day events out of the time grid and first in a day list', () => {
+    // 28–31 Dec local: 27 Dec 18:00Z → 31 Dec 18:00Z
+    const week = { ...ev('week', '2026-12-27T18:00:00Z', '2026-12-31T18:00:00Z'), all_day: true };
+    const pair = ev('pair', '2026-12-29T02:30:00Z', '2026-12-29T03:50:00Z');
+    expect(layoutDay([week, pair], '2026-12-29', TZ).map((p) => p.event.title)).toEqual(['pair']);
+    expect(eventsOnDay([pair, week], '2026-12-29', TZ).map((e) => e.title)).toEqual(['week', 'pair']);
+    expect(ribbonEdges(week, '2026-12-28', TZ)).toEqual({ starts: true, ends: false });
+    expect(ribbonEdges(week, '2026-12-30', TZ)).toEqual({ starts: false, ends: false });
+    expect(ribbonEdges(week, '2026-12-31', TZ)).toEqual({ starts: false, ends: true });
+    expect(eventsOnDay([week], '2027-01-01', TZ)).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import type { CalendarEvent } from '@/shared/api/types';
 import { usePrefs, useToday } from '@/shared/hooks/usePrefs';
 import { addDays, formatKey, formatTime } from '@/shared/utils/datetime';
 
-import { eventKey, eventsOnDay } from './layout';
+import { eventKey, eventsOnDay, ribbonEdges } from './layout';
 import styles from './schedule.module.css';
 
 const MAX_CHIPS = 3;
@@ -49,20 +49,43 @@ export function MonthGrid({
             <button type="button" className={styles.monthDay} onClick={() => onDay(day)}>
               {Number(day.slice(8))}
             </button>
-            {items.slice(0, MAX_CHIPS).map((e) => (
-              <button
-                type="button"
-                key={eventKey(e)}
-                className={styles.chip}
-                style={{ ['--c' as string]: e.color ?? TIME_TYPE_META[e.time_type].color }}
-                onClick={() => onOpen(e)}
-              >
-                <i />
-                <span>
-                  {formatTime(new Date(e.start_at), prefs)} {e.title}
-                </span>
-              </button>
-            ))}
+            {items.slice(0, MAX_CHIPS).map((e) => {
+              const color = e.color ?? TIME_TYPE_META[e.time_type].color;
+              if (e.all_day) {
+                const edges = ribbonEdges(e, day, prefs.timezone);
+                // A ribbon is named where it starts and at the start of each week row.
+                const labelled = edges.starts || day === addDays(first, Math.floor(days.indexOf(day) / 7) * 7);
+                return (
+                  <button
+                    type="button"
+                    key={eventKey(e)}
+                    className={styles.ribbon}
+                    data-starts={edges.starts || undefined}
+                    data-ends={edges.ends || undefined}
+                    data-label={labelled || undefined}
+                    style={{ ['--c' as string]: color }}
+                    title={e.title}
+                    aria-label={e.title}
+                    onClick={() => onOpen(e)}
+                  >
+                    {labelled ? e.title : null}
+                  </button>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  key={eventKey(e)}
+                  className={styles.chip}
+                  style={{ ['--c' as string]: color }}
+                  onClick={() => onOpen(e)}
+                >
+                  <i />
+                  <time>{formatTime(new Date(e.start_at), prefs)}</time>
+                  <span>{e.title}</span>
+                </button>
+              );
+            })}
             {items.length > MAX_CHIPS ? (
               <button type="button" className={styles.more} onClick={() => onDay(day)}>
                 {t('more', { count: items.length - MAX_CHIPS })}
@@ -113,10 +136,14 @@ export function Agenda({
                     style={{ ['--c' as string]: e.color ?? meta.color }}
                     data-status={e.status}
                   >
-                    <time>
-                      {formatTime(new Date(e.start_at), prefs)}
-                      <small>{formatTime(new Date(e.end_at), prefs)}</small>
-                    </time>
+                    {e.all_day ? (
+                      <time>{t('allDay')}</time>
+                    ) : (
+                      <time>
+                        {formatTime(new Date(e.start_at), prefs)}
+                        <small>{formatTime(new Date(e.end_at), prefs)}</small>
+                      </time>
+                    )}
                     <i aria-hidden="true">
                       <Icon size={15} />
                     </i>

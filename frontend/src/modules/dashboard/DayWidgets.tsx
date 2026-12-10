@@ -27,6 +27,7 @@ import { Badge, IconTile } from '@/shared/components/ui';
 import { useNow, usePrefs } from '@/shared/hooks/usePrefs';
 import { formatTime } from '@/shared/utils/datetime';
 
+import { DayTimeline } from './DayTimeline';
 import styles from './dashboard.module.css';
 
 const TASK_LIMIT = 5;
@@ -211,32 +212,39 @@ function ScheduleList({ data }: { data: DashboardData }) {
     );
   }
   return (
-    <ol className={styles.agenda}>
-      {items.map((e) => {
-        const start = Date.parse(e.start_at);
-        const end = Date.parse(e.end_at);
-        const state = end <= now ? 'past' : start <= now ? 'now' : 'next';
-        const meta = TIME_TYPE_META[e.time_type];
-        return (
-          <li
-            key={e.id ?? e.occurrence_key}
-            data-state={state}
-            style={{ ['--c' as string]: e.color ?? meta.color }}
-          >
-            <time>{formatTime(new Date(e.start_at), prefs)}</time>
-            <i aria-hidden="true" />
-            <span>
-              <strong>{e.title}</strong>
-              <small>
-                {formatTime(new Date(e.start_at), prefs)} – {formatTime(new Date(e.end_at), prefs)}{' '}
-                · {t(`schedule:timeType.${e.time_type}`)}
-              </small>
-            </span>
-            {state === 'now' ? <em>{t('widgets.schedule.now')}</em> : null}
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      <DayTimeline events={items} />
+      <ol className={styles.agenda}>
+        {items.map((e) => {
+          const start = Date.parse(e.start_at);
+          const end = Date.parse(e.end_at);
+          const state = end <= now ? 'past' : start <= now ? 'now' : 'next';
+          const meta = TIME_TYPE_META[e.time_type];
+          return (
+            <li
+              key={e.id ?? e.occurrence_key}
+              data-state={state}
+              style={{ ['--c' as string]: e.color ?? meta.color }}
+            >
+              <time>
+                {e.all_day ? t('schedule:allDay') : formatTime(new Date(e.start_at), prefs)}
+              </time>
+              <i aria-hidden="true" />
+              <span>
+                <strong>{e.title}</strong>
+                <small>
+                  {e.all_day
+                    ? t(`schedule:timeType.${e.time_type}`)
+                    : `${formatTime(new Date(e.start_at), prefs)} – ${formatTime(new Date(e.end_at), prefs)} · ${t(`schedule:timeType.${e.time_type}`)}`}
+                  {e.location ? ` · ${e.location}` : ''}
+                </small>
+              </span>
+              {state === 'now' ? <em>{t('widgets.schedule.now')}</em> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }
 

@@ -459,3 +459,54 @@
     font-size: 11px;
   }
 }
+
+/* ---------- Day timeline: today's events on one line across the working window ---------- */
+.timeline {
+  margin-bottom: var(--space-4);
+}
+.track {
+  position: relative;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-surface-2);
+  overflow: hidden;
+}
+.tlBlock {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 3px;
+  border-radius: 4px;
+  background: var(--c);
+  box-shadow: 0 0 0 1px var(--color-surface-2); /* a hairline gap between back-to-back pairs */
+}
+.tlBlock[data-past] {
+  opacity: 0.35;
+}
+.tlNow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-danger);
+}
+.tlTicks {
+  position: relative;
+  height: 16px;
+  margin-top: 4px;
+}
+.tlTicks span {
+  position: absolute;
+  translate: -50% 0;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tlTicks span[data-edge='start'] {
+  translate: 0 0;
+}
+.tlTicks span[data-edge='end'] {
+  translate: -100% 0;
+}

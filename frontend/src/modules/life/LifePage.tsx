@@ -1,0 +1,589 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookOpen, Check, Moon, Plus, Trash2, Users, Wallet } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+
+import styles from '@/modules/growth.module.css';
+import {
+  EXPENSE_CATEGORIES,
+  lifeApi,
+  lifeKey,
+  type ExpenseCategory,
+  type LifeData,
+} from '@/shared/api/life';
+import {
+  Alert,
+  Button,
+  FullPageSpinner,
+  PageHeader,
+  SelectField,
+  TextField,
+} from '@/shared/components/ui';
+import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
+import { usePrefs } from '@/shared/hooks/usePrefs';
+import { addDays, daysBetween, formatKey } from '@/shared/utils/datetime';
+
+import s from './life.module.css';
+
+const TABS = ['study', 'money', 'sleep', 'people'] as const;
+type Tab = (typeof TABS)[number];
+const ICONS = { study: BookOpen, money: Wallet, sleep: Moon, people: Users };
+const SLEEP = { 1: '😣', 2: '🙂', 3: '😊' } as const;
+
+/** Every write refreshes the whole life snapshot: it is one small request. */
+function useLifeMutation<A>(fn: (arg: A) => Promise<unknown>, onDone?: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => onDone?.(),
+    onSettled: () => qc.invalidateQueries({ queryKey: lifeKey }),
+  });
+}
+
+export default function LifePage() {
+  const { t } = useTranslation('life');
+  const errorMessage = useErrorMessage();
+  const [params, setParams] = useSearchParams();
+  const raw = params.get('tab') ?? '';
+  const tab: Tab = (TABS as readonly string[]).includes(raw) ? (raw as Tab) : 'study';
+  const life = useQuery({ queryKey: lifeKey, queryFn: lifeApi.get });
+
+  return (
+    <div className={styles.page}>
+      <PageHeader title={t('title')} description={t('subtitle')} />
+      <div className={styles.pills} role="group" aria-label={t('title')}>
+        {TABS.map((k) => {
+          const Icon = ICONS[k];
+          return (
+            <button
+              key={k}
+              type="button"
+              className={s.tab}
+              aria-pressed={tab === k}
+              onClick={() => setParams({ tab: k }, { replace: true })}
+            >
+              <Icon size={14} aria-hidden="true" /> {t(`tabs.${k}`)}
+            </button>
+          );
+        })}
+      </div>
+      {life.isPending ? <FullPageSpinner /> : null}
+      {life.error ? <Alert>{errorMessage(life.error)}</Alert> : null}
+      {life.data ? (
+        <>
+          {tab === 'study' ? <Study data={life.data} /> : null}
+          {tab === 'money' ? <Money data={life.data} /> : null}
+          {tab === 'sleep' ? <Sleep data={life.data} /> : null}
+          {tab === 'people' ? <People data={life.data} /> : null}
+        </>
+      ) : null}
+      <p className={styles.subtle}>{t('botHint')}</p>
+    </div>
+  );
+}
+
+function useDay() {
+  const prefs = usePrefs();
+  return (d: string) => formatKey(d, prefs.language, { day: 'numeric', month: 'long' });
+}
+
+const num = (v: string | number) => Math.round(Number(v)).toLocaleString('ru-RU');
+
+/* ---------------------------------------------------------------- study */
+
+function Study({ data }: { data: LifeData }) {
+  const { t } = useTranslation('life');
+  const errorMessage = useErrorMessage();
+  const day = useDay();
+  const [form, setForm] = useState({ subject: '', date: addDays(data.today, 7), tickets: '' });
+  const [made, setMade] = useState<number | null>(null);
+  const add = useLifeMutation(
+    () =>
+      lifeApi
+        .addExam({
+          subject: form.subject,
+          date: form.date,
+          tickets_total: Number(form.tickets) || 0,
+        })
+        .then((r) => setMade(r.blocks)),
+    () => setForm((f) => ({ ...f, subject: '', tickets: '' })),
+  );
+  const tickets = useLifeMutation(({ id, n }: { id: string; n: number }) =>
+    lifeApi.setTickets(id, n),
+  );
+  const remove = useLifeMutation(lifeApi.removeExam);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    add.mutate(undefined);
+  };
+
+  return (
+    <div className={styles.split}>
+      <section className={styles.panel} aria-labelledby="exams-title">
+        <h2 id="exams-title">
+          <BookOpen size={16} /> {t('study.upcoming')}
+        </h2>
+        {data.exams.length ? (
+          <ul className={styles.list}>
+            {data.exams.map((x) => {
+              const left = daysBetween(data.today, x.date);
+              const full = !!x.tickets_total && x.tickets_done >= x.tickets_total;
+              return (
+                <li key={x.id} className={styles.item}>
+                  <div className={s.info}>
+                    <strong>{x.subject}</strong>
+                    <small>
+                      {day(x.date)}
+                      {x.tickets_total
+                        ? ` · ${t('study.tickets', { done: x.tickets_done, total: x.tickets_total })}`
+                        : x.tickets_done
+                          ? ` · ${t('study.ticketsDone', { done: x.tickets_done })}`
+                          : ''}
+                    </small>
+                    {x.tickets_total ? (
+                      <div className={styles.bar} aria-hidden="true">
+                        <i style={{ width: `${(100 * x.tickets_done) / x.tickets_total}%` }} />
+                      </div>
+                    ) : null}
+                  </div>
+                  <span
+                    className={styles.chip}
+                    data-tone={left <= 3 ? 'danger' : left <= 7 ? 'warning' : 'accent'}
+                  >
+                    {left === 0 ? t('study.today') : t('study.daysLeft', { count: left })}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    onClick={() => tickets.mutate({ id: x.id, n: x.tickets_done + 1 })}
+                    disabled={full}
+                    aria-label={t('study.plusTicket', { subject: x.subject })}
+                    title={t('study.plusTicket', { subject: x.subject })}
+                  >
+                    <Plus size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    onClick={() => {
+                      if (window.confirm(t('study.confirmDelete', { subject: x.subject })))
+                        remove.mutate(x.id);
+                    }}
+                    aria-label={t('delete')}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={styles.muted}>{t('study.none')}</p>
+        )}
+        {tickets.error || remove.error ? (
+          <Alert>{errorMessage(tickets.error ?? remove.error)}</Alert>
+        ) : null}
+      </section>
+      <aside className={styles.panel} aria-labelledby="exam-form">
+        <h2 id="exam-form">{t('study.add')}</h2>
+        <form className={styles.stack} onSubmit={submit}>
+          <TextField
+            label={t('study.subject')}
+            value={form.subject}
+            required
+            maxLength={120}
+            onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
+          />
+          <TextField
+            label={t('study.date')}
+            type="date"
+            value={form.date}
+            min={data.today}
+            required
+            onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+          />
+          <TextField
+            label={t('study.ticketsTotal')}
+            type="number"
+            min={0}
+            max={500}
+            value={form.tickets}
+            onChange={(e) => setForm((f) => ({ ...f, tickets: e.target.value }))}
+          />
+          <Button type="submit" loading={add.isPending} disabled={!form.subject.trim()}>
+            {t('study.save')}
+          </Button>
+        </form>
+        <p className={styles.subtle}>{t('study.prepHint')}</p>
+        {made !== null && add.isSuccess ? (
+          <p className={styles.subtle}>{t('study.planned', { count: made })}</p>
+        ) : null}
+        {add.error ? <Alert>{errorMessage(add.error)}</Alert> : null}
+      </aside>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- money */
+
+function Money({ data }: { data: LifeData }) {
+  const { t } = useTranslation('life');
+  const errorMessage = useErrorMessage();
+  const day = useDay();
+  const m = data.money;
+  const limit = Number(m.monthly_limit);
+  const total = Number(m.month_total);
+  const [form, setForm] = useState<{
+    amount: string;
+    note: string;
+    category: ExpenseCategory | '';
+  }>({ amount: '', note: '', category: '' });
+  const [budget, setBudget] = useState(limit ? String(limit) : '');
+  const add = useLifeMutation(
+    () =>
+      lifeApi.addExpense({
+        amount: form.amount,
+        note: form.note,
+        category: form.category || undefined,
+      }),
+    () => setForm({ amount: '', note: '', category: '' }),
+  );
+  const remove = useLifeMutation(lifeApi.removeExpense);
+  const saveBudget = useLifeMutation(() => lifeApi.setBudget(budget || '0'));
+  const cur = (v: string | number) => `${num(v)} ${m.currency}`;
+
+  return (
+    <>
+      <dl className={styles.stats}>
+        <div className={styles.stat}>
+          <dt>{t('money.today')}</dt>
+          <dd>{cur(m.today_total)}</dd>
+        </div>
+        <div className={styles.stat}>
+          <dt>{t('money.month')}</dt>
+          <dd>{cur(total)}</dd>
+        </div>
+        <div className={styles.stat}>
+          <dt>{t('money.left')}</dt>
+          <dd>{limit ? cur(limit - total) : '—'}</dd>
+        </div>
+      </dl>
+      {limit ? (
+        <div
+          className={styles.bar}
+          role="meter"
+          aria-label={t('money.limitUsed')}
+          aria-valuemin={0}
+          aria-valuemax={limit}
+          aria-valuenow={Math.min(total, limit)}
+        >
+          <i
+            className={total > limit ? s.over : undefined}
+            style={{ width: `${Math.min(100, (100 * total) / limit)}%` }}
+          />
+        </div>
+      ) : null}
+      <div className={styles.split}>
+        <section className={styles.panel} aria-labelledby="exp-title">
+          <h2 id="exp-title">
+            <Wallet size={16} /> {t('money.expenses')}
+          </h2>
+          {m.by_category.length ? (
+            <div className={styles.pills} aria-label={t('money.byCategory')}>
+              {m.by_category.map((c) => (
+                <span key={c.category} className={styles.chip}>
+                  {c.label} · {cur(c.total)}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {m.expenses.length ? (
+            <ul className={styles.list}>
+              {m.expenses.map((x) => (
+                <li key={x.id} className={styles.item}>
+                  <div className={s.info}>
+                    <strong>
+                      {cur(x.amount)}
+                      {x.note ? ` · ${x.note}` : ''}
+                    </strong>
+                    <small>
+                      {day(x.spent_on)} · {x.category_label}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    onClick={() => remove.mutate(x.id)}
+                    aria-label={t('delete')}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.muted}>{t('money.none')}</p>
+          )}
+          {remove.error ? <Alert>{errorMessage(remove.error)}</Alert> : null}
+        </section>
+        <aside className={styles.stack}>
+          <section className={styles.panel} aria-labelledby="exp-form">
+            <h2 id="exp-form">{t('money.add')}</h2>
+            <form
+              className={styles.stack}
+              onSubmit={(e) => {
+                e.preventDefault();
+                add.mutate(undefined);
+              }}
+            >
+              <TextField
+                label={`${t('money.amount')}, ${m.currency}`}
+                inputMode="decimal"
+                value={form.amount}
+                required
+                onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+              />
+              <TextField
+                label={t('money.note')}
+                value={form.note}
+                maxLength={200}
+                onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
+              />
+              <SelectField
+                label={t('money.category')}
+                value={form.category}
+                options={[
+                  { value: '', label: t('money.auto') },
+                  ...EXPENSE_CATEGORIES.map((c) => ({ value: c, label: t(`categories.${c}`) })),
+                ]}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, category: e.target.value as ExpenseCategory | '' }))
+                }
+              />
+              <Button type="submit" loading={add.isPending} disabled={!form.amount.trim()}>
+                {t('money.save')}
+              </Button>
+            </form>
+            {add.error ? <Alert>{errorMessage(add.error)}</Alert> : null}
+          </section>
+          <section className={styles.panel} aria-labelledby="budget-form">
+            <h2 id="budget-form">{t('money.limit')}</h2>
+            <form
+              className={styles.stack}
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveBudget.mutate(undefined);
+              }}
+            >
+              <TextField
+                label={`${t('money.limitLabel')}, ${m.currency}`}
+                type="number"
+                min={0}
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+              />
+              <Button type="submit" variant="secondary" loading={saveBudget.isPending}>
+                {t('money.saveLimit')}
+              </Button>
+            </form>
+            {saveBudget.error ? <Alert>{errorMessage(saveBudget.error)}</Alert> : null}
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- sleep */
+
+function Sleep({ data }: { data: LifeData }) {
+  const { t } = useTranslation('life');
+  const prefs = usePrefs();
+  const errorMessage = useErrorMessage();
+  const [date, setDate] = useState(data.today);
+  const rate = useLifeMutation((q: number) => lifeApi.rateSleep(date, q));
+  const byDate = new Map(data.sleep.map((x) => [x.date, x.quality]));
+  const days = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
+  const current = byDate.get(date);
+  const good = data.sleep.filter((x) => x.quality === 3).length;
+  const bad = data.sleep.filter((x) => x.quality === 1).length;
+
+  return (
+    <div className={styles.split}>
+      <section className={styles.panel} aria-labelledby="sleep-title">
+        <h2 id="sleep-title">
+          <Moon size={16} /> {t('sleep.last14')}
+        </h2>
+        <ol className={s.nights}>
+          {days.map((d) => {
+            const q = byDate.get(d);
+            return (
+              <li
+                key={d}
+                data-today={d === data.today || undefined}
+                title={formatKey(d, prefs.language, {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              >
+                <span>{formatKey(d, prefs.language, { weekday: 'short', day: 'numeric' })}</span>
+                <b aria-label={q ? t(`sleep.q${q}`) : t('sleep.noRating')}>{q ? SLEEP[q] : '·'}</b>
+              </li>
+            );
+          })}
+        </ol>
+        <p className={styles.muted}>
+          {data.sleep.length
+            ? t('sleep.summary', { rated: data.sleep.length, good, bad })
+            : t('sleep.none')}
+        </p>
+      </section>
+      <aside className={styles.panel} aria-labelledby="sleep-form">
+        <h2 id="sleep-form">{t('sleep.howSlept')}</h2>
+        <TextField
+          label={t('sleep.night')}
+          type="date"
+          value={date}
+          max={data.today}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <div className={styles.pills} role="group" aria-label={t('sleep.howSlept')}>
+          {([1, 2, 3] as const).map((q) => (
+            <button
+              key={q}
+              type="button"
+              aria-pressed={current === q}
+              disabled={rate.isPending}
+              onClick={() => rate.mutate(q)}
+            >
+              {SLEEP[q]} {t(`sleep.q${q}`)}
+            </button>
+          ))}
+        </div>
+        {rate.error ? <Alert>{errorMessage(rate.error)}</Alert> : null}
+      </aside>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- people */
+
+function People({ data }: { data: LifeData }) {
+  const { t } = useTranslation('life');
+  const errorMessage = useErrorMessage();
+  const day = useDay();
+  const [form, setForm] = useState({ name: '', birthday: '', every: '' });
+  const add = useLifeMutation(
+    () =>
+      lifeApi.addContact({
+        name: form.name,
+        birthday: form.birthday.trim() || undefined,
+        every_days: form.every ? Number(form.every) : null,
+      }),
+    () => setForm({ name: '', birthday: '', every: '' }),
+  );
+  const touch = useLifeMutation(lifeApi.touchContact);
+  const remove = useLifeMutation(lifeApi.removeContact);
+  const people = [...data.contacts].sort((a, b) => Number(!!b.due) - Number(!!a.due));
+
+  return (
+    <div className={styles.split}>
+      <section className={styles.panel} aria-labelledby="people-title">
+        <h2 id="people-title">
+          <Users size={16} /> {t('people.title')}
+        </h2>
+        {people.length ? (
+          <ul className={styles.list}>
+            {people.map((c) => (
+              <li key={c.id} className={styles.item}>
+                <div className={s.info}>
+                  <strong>{c.name}</strong>
+                  <small>
+                    {[
+                      c.next_birthday ? `🎂 ${day(c.next_birthday)}` : null,
+                      c.every_days ? t('people.every', { count: c.every_days }) : null,
+                      c.last_contact ? t('people.last', { date: day(c.last_contact) }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                  {c.due ? (
+                    <span className={styles.chip} data-tone="warning">
+                      {c.due.kind === 'birthday'
+                        ? t(c.due.days ? 'people.birthdayTomorrow' : 'people.birthdayToday')
+                        : t('people.silent', { count: c.due.days })}
+                    </span>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  onClick={() => touch.mutate(c.id)}
+                  aria-label={t('people.touched', { name: c.name })}
+                  title={t('people.touched', { name: c.name })}
+                >
+                  <Check size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  onClick={() => {
+                    if (window.confirm(t('people.confirmDelete', { name: c.name })))
+                      remove.mutate(c.id);
+                  }}
+                  aria-label={t('delete')}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.muted}>{t('people.none')}</p>
+        )}
+        {touch.error || remove.error ? (
+          <Alert>{errorMessage(touch.error ?? remove.error)}</Alert>
+        ) : null}
+      </section>
+      <aside className={styles.panel} aria-labelledby="person-form">
+        <h2 id="person-form">{t('people.add')}</h2>
+        <form
+          className={styles.stack}
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.mutate(undefined);
+          }}
+        >
+          <TextField
+            label={t('people.name')}
+            value={form.name}
+            required
+            maxLength={80}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          />
+          <TextField
+            label={t('people.birthday')}
+            placeholder="25.03"
+            pattern="\d{1,2}\.\d{1,2}"
+            value={form.birthday}
+            onChange={(e) => setForm((f) => ({ ...f, birthday: e.target.value }))}
+          />
+          <TextField
+            label={t('people.everyLabel')}
+            type="number"
+            min={1}
+            max={365}
+            value={form.every}
+            onChange={(e) => setForm((f) => ({ ...f, every: e.target.value }))}
+          />
+          <Button type="submit" loading={add.isPending} disabled={!form.name.trim()}>
+            {t('people.save')}
+          </Button>
+        </form>
+        {add.error ? <Alert>{errorMessage(add.error)}</Alert> : null}
+      </aside>
+    </div>
+  );
+}

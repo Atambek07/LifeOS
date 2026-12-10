@@ -3,6 +3,7 @@ import {
   ChartColumn,
   ClipboardCheck,
   HeartPulse,
+  House,
   LayoutDashboard,
   ListTodo,
   NotebookPen,
@@ -25,6 +26,7 @@ export type ModuleKey =
   | 'analytics'
   | 'reviews'
   | 'wellness'
+  | 'life'
   | 'assistant'
   | 'settings';
 
@@ -66,6 +68,7 @@ const ALL_GROUPS: NavGroup[] = [
     items: [
       { key: 'habits', to: '/habits', icon: Repeat },
       { key: 'goals', to: '/goals', icon: Target },
+      { key: 'life', to: '/life', icon: House },
       { key: 'journal', to: '/journal', icon: NotebookPen },
       { key: 'wellness', to: '/wellness', icon: HeartPulse },
     ],

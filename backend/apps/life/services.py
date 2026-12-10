@@ -145,6 +145,30 @@ def tickets_add(user: User, exam: Exam, n: int) -> Exam:
     return exam
 
 
+@transaction.atomic
+def exam_delete(user: User, exam: Exam) -> None:
+    """Drop the exam with its exam-day event and the preparation blocks still ahead."""
+    from apps.schedule.models import Event
+    from apps.schedule.services import event_delete
+
+    tz = _tz(user)
+    day_start = datetime.combine(exam.date, time.min, tzinfo=tz)
+    events = Event.objects.filter(user=user, deleted_at__isnull=True)
+    # only this exam's own day event, not one of a same-named exam on another date
+    targets = list(events.filter(title=f"📝 Экзамен · {exam.subject}", all_day=True, start_at=day_start))
+    twin = Exam.objects.filter(user=user, subject=exam.subject).exclude(id=exam.id).exists()
+    if not twin:  # prep blocks carry no exam id, so with a same-named exam keep them
+        lo = max(today(user), exam.date - timedelta(days=exam.prep_days))
+        targets += events.filter(
+            title=f"{PREP} · {exam.subject}",
+            start_at__gte=datetime.combine(lo, time.min, tzinfo=tz),
+            start_at__lt=day_start,
+        )
+    for event in targets:
+        event_delete(user=user, event=event)
+    exam.delete()
+
+
 def extend_all_preparation() -> int:
     """Re-plan days that had no free slot yet (the schedule fills in over time)."""
     from common.time import now
@@ -214,6 +238,9 @@ def expense_add(user: User, amount_text: str, note: str) -> Expense:
         amount = Decimal(amount_text.replace(",", ".").replace(" ", ""))
     except InvalidOperation as e:
         raise DomainValidationError(details={"amount": ["Not a number."]}) from e
+    if not amount.is_finite():  # NaN / Infinity parse but break comparisons
+        raise DomainValidationError(details={"amount": ["Not a number."]})
+    amount = amount.quantize(Decimal("0.01"))
     if amount <= 0 or amount > Decimal("10000000"):
         raise DomainValidationError(details={"amount": ["Out of range."]})
     note = note.strip()[:200]
@@ -326,16 +353,24 @@ def next_birthday(bday: date, day: date) -> date:
 
 def contacts_due(user: User, day: date) -> list[tuple[Contact, str]]:
     """(contact, reason) for birthdays today/tomorrow and people not contacted for too long."""
+    text = {
+        ("birthday", 0): "🎂 сегодня день рождения",
+        ("birthday", 1): "🎂 завтра день рождения",
+    }
     out = []
     for c in Contact.objects.filter(user=user):
-        if c.birthday:
-            left = (next_birthday(c.birthday, day) - day).days
-            if left == 0:
-                out.append((c, "🎂 сегодня день рождения"))
-                continue
-            if left == 1:
-                out.append((c, "🎂 завтра день рождения"))
-                continue
-        if c.every_days and c.last_contact and (day - c.last_contact).days >= c.every_days:
-            out.append((c, f"давно не общались ({(day - c.last_contact).days} дн)"))
+        due = contact_due(c, day)
+        if due:
+            out.append((c, text.get(due) or f"давно не общались ({due[1]} дн)"))
     return out
+
+
+def contact_due(c: Contact, day: date) -> tuple[str, int] | None:
+    """("birthday", days left 0/1) or ("silent", days without contact), else None."""
+    if c.birthday:
+        left = (next_birthday(c.birthday, day) - day).days
+        if left <= 1:
+            return "birthday", left
+    if c.every_days and c.last_contact and (day - c.last_contact).days >= c.every_days:
+        return "silent", (day - c.last_contact).days
+    return None

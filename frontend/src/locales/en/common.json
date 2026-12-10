@@ -21,7 +21,8 @@
       "insight": "Insight"
     },
     "soon": "Coming · {{phase}}",
-    "more": "More"
+    "more": "More",
+    "life": "Life"
   },
   "actions": {
     "save": "Save",

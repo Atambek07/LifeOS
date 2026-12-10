@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
+  BookOpen,
   Brain,
   CalendarDays,
   CalendarRange,
@@ -10,6 +11,8 @@ import {
   Inbox,
   ListTodo,
   Target,
+  Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -19,13 +22,14 @@ import { Link, useNavigate } from 'react-router';
 
 import { TIME_TYPE_META } from '@/modules/planning/meta';
 import { TaskRow } from '@/modules/tasks/TaskRow';
+import { lifeApi, lifeKey, type LifeData } from '@/shared/api/life';
 import { dashboardApi, keys, scheduleApi } from '@/shared/api/planning';
 import type { CalendarEvent, DashboardData } from '@/shared/api/types';
 import { CountUp } from '@/shared/components/motion';
 import { riseChild, staggerParent } from '@/shared/components/motion-utils';
 import { Badge, IconTile } from '@/shared/components/ui';
 import { useNow, usePrefs, useToday } from '@/shared/hooks/usePrefs';
-import { addDays, formatKey, formatTime } from '@/shared/utils/datetime';
+import { addDays, daysBetween, formatKey, formatTime } from '@/shared/utils/datetime';
 
 import { DayTimeline } from './DayTimeline';
 import { upcomingKeyDates } from './keyDates';
@@ -75,7 +79,9 @@ function Widget({
 export function DayWidgets() {
   const { t } = useTranslation('dashboard');
   const data = useQuery({ queryKey: keys.dashboardDay(), queryFn: () => dashboardApi.get() });
+  const life = useQuery({ queryKey: lifeKey, queryFn: lifeApi.get });
   const d = data.data;
+  const l = life.data;
 
   return (
     <section aria-labelledby="today-title" className={styles.section}>
@@ -153,6 +159,36 @@ export function DayWidgets() {
           >
             <Prayers data={d} />
           </Widget>
+          {l ? (
+            <>
+              <Widget
+                icon={Wallet}
+                title={t('widgets.money.title')}
+                to="/life?tab=money"
+                action={t('openLife')}
+              >
+                <MoneyToday life={l} />
+              </Widget>
+              <Widget
+                icon={BookOpen}
+                title={t('widgets.study.title')}
+                to="/life?tab=study"
+                action={t('openLife')}
+              >
+                <NextExams life={l} />
+              </Widget>
+              {l.contacts.some((c) => c.due) ? (
+                <Widget
+                  icon={Users}
+                  title={t('widgets.people.title')}
+                  to="/life?tab=people"
+                  action={t('openLife')}
+                >
+                  <PeopleDue life={l} />
+                </Widget>
+              ) : null}
+            </>
+          ) : null}
           <Widget
             icon={Target}
             title={t('widgets.goals.title')}
@@ -434,6 +470,119 @@ function KeyDates() {
           </span>
         </li>
       ))}
+    </ul>
+  );
+}
+
+const money = (v: string | number, currency: string) =>
+  `${Math.round(Number(v)).toLocaleString('ru-RU')} ${currency}`;
+
+function MoneyToday({ life }: { life: LifeData }) {
+  const { t } = useTranslation('dashboard');
+  const m = life.money;
+  const limit = Number(m.monthly_limit);
+  const total = Number(m.month_total);
+  return (
+    <>
+      <p className={styles.bigNumber}>{money(m.today_total, m.currency)}</p>
+      {limit ? (
+        <>
+          <div className={styles.split} aria-hidden="true">
+            <i
+              style={{
+                width: `${Math.min(100, (100 * total) / limit)}%`,
+                background: total > limit ? 'var(--color-danger)' : undefined,
+              }}
+            />
+          </div>
+          <p className={styles.muted}>
+            {total > limit
+              ? t('widgets.money.over', { value: money(total - limit, m.currency) })
+              : t('widgets.money.left', { value: money(limit - total, m.currency) })}
+          </p>
+        </>
+      ) : (
+        <p className={styles.muted}>
+          {t('widgets.money.month', { value: money(total, m.currency) })}
+        </p>
+      )}
+    </>
+  );
+}
+
+function NextExams({ life }: { life: LifeData }) {
+  const { t } = useTranslation('dashboard');
+  const prefs = usePrefs();
+  if (!life.exams.length) {
+    return (
+      <div className={styles.emptyBlock}>
+        <p>{t('widgets.study.none')}</p>
+        <Link to="/life?tab=study" className={styles.inlineCta}>
+          {t('widgets.study.add')}
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <ul className={styles.keyDates}>
+      {life.exams.slice(0, 3).map((x) => {
+        const left = daysBetween(life.today, x.date);
+        return (
+          <li
+            key={x.id}
+            style={{
+              ['--c' as string]: left <= 3 ? 'var(--color-danger)' : 'var(--color-primary)',
+            }}
+          >
+            <span className={styles.keyCount}>
+              {left > 0 ? (
+                <>
+                  <b>{left}</b>
+                  <small>{t('widgets.keyDates.days')}</small>
+                </>
+              ) : (
+                <small>{t('widgets.keyDates.today')}</small>
+              )}
+            </span>
+            <span className={styles.keyText}>
+              <strong>{x.subject}</strong>
+              <small>
+                {formatKey(x.date, prefs.language, { day: 'numeric', month: 'short' })}
+                {x.tickets_total
+                  ? ` · ${t('widgets.study.tickets', { done: x.tickets_done, total: x.tickets_total })}`
+                  : ''}
+              </small>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PeopleDue({ life }: { life: LifeData }) {
+  const { t } = useTranslation(['dashboard', 'life']);
+  return (
+    <ul className={styles.keyDates}>
+      {life.contacts
+        .filter((c) => c.due)
+        .slice(0, 3)
+        .map((c) => (
+          <li key={c.id} style={{ ['--c' as string]: 'var(--color-warning)' }}>
+            <span className={styles.keyCount}>
+              {c.due?.kind === 'birthday' ? <b aria-hidden="true">🎂</b> : <b>{c.due?.days}</b>}
+              {c.due?.kind === 'silent' ? <small>{t('widgets.keyDates.days')}</small> : null}
+            </span>
+            <span className={styles.keyText}>
+              <strong>{c.name}</strong>
+              <small>
+                {c.due?.kind === 'birthday'
+                  ? t(c.due.days ? 'life:people.birthdayTomorrow' : 'life:people.birthdayToday')
+                  : t('life:people.silent', { count: c.due?.days })}
+              </small>
+            </span>
+          </li>
+        ))}
     </ul>
   );
 }

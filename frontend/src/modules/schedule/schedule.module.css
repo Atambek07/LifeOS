@@ -28,13 +28,18 @@
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
   cursor: pointer;
+  transition:
+    background-color 120ms var(--ease),
+    transform 100ms var(--ease);
 }
 .nav > button:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  background: var(--color-surface-2);
+}
+.nav > button:active {
+  transform: scale(0.97);
 }
 .heading {
   margin: 0 0 0 var(--space-3);
@@ -57,8 +62,9 @@
   padding: 6px 14px;
   border-radius: var(--radius-full);
   color: var(--color-text-muted);
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 120ms var(--ease);
 }
 .views a:hover {
   text-decoration: none;
@@ -111,12 +117,11 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 10px 0;
+  padding: 8px 0;
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 500;
   color: var(--color-text-subtle);
+  text-transform: capitalize;
 }
 .dayHead b {
   display: grid;
@@ -127,15 +132,38 @@
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 500;
-  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
 .dayHead[data-today] {
   color: var(--color-primary);
 }
 .dayHead[data-today] b {
-  background: var(--gradient-brand);
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+/* All-day row: ribbons that join across days, like a marker line across a paper planner */
+.allDayRow {
+  display: grid;
+  grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr));
+  border-bottom: 1px solid var(--color-border);
+}
+.allDayLabel {
+  align-self: center;
+  padding-right: 8px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--color-text-subtle);
+}
+.allDayCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0;
+  border-left: 1px solid var(--color-border);
 }
 .gridScroll {
   max-height: calc(100dvh - 300px);
@@ -191,7 +219,7 @@
   flex-direction: column;
   gap: 1px;
   overflow: hidden;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 0;
   border-left: 3px solid var(--c);
   border-radius: 8px;
@@ -200,20 +228,27 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
   transition:
-    box-shadow 200ms var(--ease),
-    transform 200ms var(--ease);
+    background-color 120ms var(--ease),
+    transform 100ms var(--ease);
 }
 .block:hover {
   z-index: 2;
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--c) 24%, var(--color-surface));
+}
+.block:active {
+  transform: scale(0.98);
+}
+.block:focus-visible,
+.chip:focus-visible,
+.ribbon:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
 }
 .block strong {
   display: block;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
@@ -226,6 +261,7 @@
 .block span {
   font-size: 11px;
   color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .block[data-short] {
@@ -262,18 +298,71 @@
   right: 0;
   z-index: 3;
   height: 2px;
-  background: #ef4444;
+  background: var(--color-danger);
   pointer-events: none;
 }
 .nowLine::before {
   content: '';
   position: absolute;
-  left: -5px;
-  top: -4px;
-  width: 10px;
-  height: 10px;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #ef4444;
+  background: var(--color-danger);
+}
+.hours .nowLabel {
+  z-index: 1;
+  right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--color-danger);
+  color: var(--color-surface);
+  font-weight: 500;
+}
+
+/* ---------- Ribbons (all-day events, week row and month) ---------- */
+.ribbon {
+  display: block;
+  height: 20px;
+  min-width: 0;
+  margin: 0 -1px; /* bridge the column hairline so a multi-day ribbon reads as one */
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--c) 22%, var(--color-surface));
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease);
+}
+.ribbon:hover {
+  background: color-mix(in srgb, var(--c) 30%, var(--color-surface));
+}
+.ribbon[data-starts] {
+  margin-left: 4px;
+  border-left: 3px solid var(--c);
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.ribbon[data-label]:not([data-ends]) {
+  /* the name runs on over the blank days of the same ribbon */
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+  text-overflow: clip;
+}
+.ribbon[data-ends] {
+  margin-right: 4px;
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
 }
 
 /* ---------- Month ---------- */
@@ -282,20 +371,19 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .monthHead {
-  padding: 10px;
+  padding: 8px 12px;
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 500;
   color: var(--color-text-subtle);
+  text-transform: capitalize;
   border-bottom: 1px solid var(--color-border);
 }
 .monthCell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-height: 108px;
-  padding: 6px;
+  gap: 4px;
+  min-height: 112px;
+  padding: 8px 0;
   border-right: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
   min-width: 0;
@@ -311,6 +399,7 @@
 }
 .monthDay {
   align-self: flex-start;
+  margin-left: 4px;
   display: grid;
   place-items: center;
   width: 28px;
@@ -320,31 +409,44 @@
   background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition: background-color 120ms var(--ease);
 }
 .monthDay:hover {
   background: var(--color-surface-3);
 }
 .monthCell[data-today] .monthDay {
-  background: var(--gradient-brand);
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
 }
 .chip {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
+  gap: 6px;
+  height: 20px;
+  margin: 0 4px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--c) 12%, transparent);
+  background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
   min-width: 0;
+  transition: background-color 120ms var(--ease);
+}
+.chip:hover {
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.chip time {
+  flex: none;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .chip i {
   flex: none;
@@ -363,10 +465,11 @@
   background: transparent;
   color: var(--color-primary);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   text-align: left;
-  padding: 2px 6px;
+  margin: 0 4px;
+  padding: 0 6px;
   cursor: pointer;
 }
 
@@ -392,7 +495,7 @@
   gap: var(--space-2);
   margin: 6px 0 0;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-muted);
   text-transform: capitalize;
 }
@@ -403,10 +506,7 @@
   color: var(--color-text);
 }
 .agenda h3[data-today] b {
-  background: var(--gradient-brand);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-primary);
 }
 .agenda ul {
   list-style: none;
@@ -429,6 +529,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms var(--ease);
 }
 .agenda li button:hover {
   background: var(--color-surface-2);
@@ -440,9 +541,9 @@
 .agenda time {
   display: flex;
   flex-direction: column;
-  width: 58px;
-  font-size: 13.5px;
-  font-weight: 600;
+  width: 64px;
+  font-size: 14px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .agenda time small {
@@ -465,11 +566,11 @@
   min-width: 0;
 }
 .agenda li strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 .agenda li small {
   color: var(--color-text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .agendaEmpty {
   margin: 0;
@@ -526,12 +627,13 @@
   width: 100%;
   padding: 8px 10px;
   border-radius: var(--radius-md);
-  border: 1px dashed color-mix(in srgb, #22c55e 50%, var(--color-border));
-  background: color-mix(in srgb, #22c55e 6%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--color-success) 50%, var(--color-border));
+  background: var(--color-success-soft);
   color: var(--color-text);
   font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 .freePanel li button:hover {
@@ -566,9 +668,12 @@
   color: var(--color-text-muted);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 160ms var(--ease);
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease),
+    color 120ms var(--ease);
 }
 .typeChip svg {
   color: var(--c);
@@ -581,7 +686,7 @@
 .typeHint {
   margin: -6px 0 0;
   color: var(--color-text-subtle);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .formRow {
   display: grid;
@@ -599,7 +704,7 @@
   font-size: 14px;
 }
 .scope > span {
-  font-weight: 600;
+  font-weight: 500;
   width: 100%;
 }
 .scope label {
@@ -643,8 +748,14 @@
     min-height: 72px;
     padding: 3px;
   }
-  .chip span {
+  .chip span,
+  .chip time {
     display: none;
+  }
+  .ribbon {
+    height: 6px;
+    padding: 0;
+    font-size: 0;
   }
   .agenda section {
     grid-template-columns: 1fr;
@@ -653,5 +764,12 @@
   }
   .block span {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav > button:active,
+  .block:active {
+    transform: none;
   }
 }

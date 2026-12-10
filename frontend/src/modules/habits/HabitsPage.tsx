@@ -15,6 +15,7 @@ import { addDays, formatKey } from '@/shared/utils/datetime';
 import { HabitEditor } from './HabitEditor';
 import { HabitTodayRow } from './HabitToday';
 import { useScheduleLabel } from './useScheduleLabel';
+import { YearMap } from './YearMap';
 import h from './habits.module.css';
 
 export default function HabitsPage() {
@@ -58,6 +59,8 @@ export default function HabitsPage() {
           </Button>
         }
       />
+
+      <YearMap />
 
       <section className={styles.panel} aria-labelledby="habits-day">
         <div className={styles.panelHead}>

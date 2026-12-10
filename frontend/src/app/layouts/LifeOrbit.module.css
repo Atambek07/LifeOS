@@ -39,8 +39,6 @@
   stroke-width: 1.5;
   stroke-dasharray: 2 8;
   stroke-linecap: round;
-  transform-origin: 200px 200px;
-  animation: orbit 120s linear infinite;
 }
 .ringInner {
   stroke-width: 1;
@@ -55,20 +53,10 @@
   display: grid;
   place-items: center;
 }
-.pulse {
-  position: absolute;
-  width: 72px;
-  height: 72px;
-  border-radius: 30%;
-  border: 1.5px solid rgb(255 255 255 / 55%);
-  animation: pulse-ring 2.6s var(--ease) infinite;
-}
-
 /* The whole orbit turns; each node counter-turns to stay upright. */
 .orbit {
   position: absolute;
   inset: 0;
-  animation: orbit 60s linear infinite;
 }
 .slot {
   position: absolute;
@@ -86,11 +74,6 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  animation: counter-orbit 60s linear infinite;
-}
-.still,
-.still .upright {
-  animation: none;
 }
 .node {
   width: 52px;
@@ -109,15 +92,13 @@
 }
 .nodeActive {
   background: #fff;
-  color: #4c1d95;
+  color: #17181f;
   border-color: #fff;
-  box-shadow:
-    0 0 0 6px rgb(255 255 255 / 12%),
-    0 12px 30px -6px rgb(244 114 182 / 70%);
+  box-shadow: 0 0 0 6px rgb(255 255 255 / 12%);
 }
 .label {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   color: rgb(255 255 255 / 55%);
   transition: color 300ms var(--ease);
@@ -151,8 +132,8 @@
 }
 .stepNo {
   font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: rgb(255 255 255 / 55%);
 }
 .caption strong {

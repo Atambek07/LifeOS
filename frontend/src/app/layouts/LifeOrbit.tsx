@@ -44,12 +44,10 @@ export function LifeOrbit() {
         </svg>
 
         <div className={styles.core}>
-          <span className={styles.pulse} />
-          <span className={styles.pulse} style={{ animationDelay: '1.3s' }} />
           <LogoMark size={72} />
         </div>
 
-        <div className={[styles.orbit, reduceMotion ? styles.still : ''].join(' ')}>
+        <div className={styles.orbit}>
           {STEPS.map(({ key, icon: Icon }, i) => {
             const angle = (i / STEPS.length) * 360 - 90;
             const isActive = i === active;

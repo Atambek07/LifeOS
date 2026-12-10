@@ -57,6 +57,29 @@ AWAIT_TTL = 600  # seconds the bot waits for a new display name
 NET_ERRORS = (telegram.TelegramError, urllib.error.URLError, TimeoutError)
 
 
+# --- extensions ------------------------------------------------------------------------
+# Other apps plug into the bot here (see apps/life/telegram.py) instead of growing this file:
+#   MORNING / EVENING / MONTH: fn(profile) -> (lines, inline keyboard rows)   (MONTH gets (profile, first))
+#   MESSAGES: (compiled regex, fn(profile, match) -> (text, markup)), tried before task capture
+#   CALLBACKS: prefix -> fn(profile, parts, msg) -> (answer, (text, markup) or None)
+#   VIEWS and COMMANDS below are plain dict/list: extend them directly.
+MORNING: list = []
+EVENING: list = []
+MONTH: list = []
+MESSAGES: list = []
+CALLBACKS: dict = {}
+
+
+def _extra(hooks: list, *args) -> tuple[list[str], list[list[dict]]]:
+    lines: list[str] = []
+    rows: list[list[dict]] = []
+    for hook in hooks:
+        more, buttons = hook(*args)
+        lines += more
+        rows += buttons
+    return lines, rows
+
+
 # --- helpers ---------------------------------------------------------------------------
 
 
@@ -288,7 +311,7 @@ def _deadlines(profile) -> list[str]:
     return out
 
 
-def view_morning(profile) -> tuple[str, None]:
+def view_morning(profile) -> tuple[str, dict | None]:
     plan, _ = view_today(profile)
     lines = [f"☀️ Доброе утро, {profile.display_name}!", plan]
     focus = _focus(profile)
@@ -308,7 +331,9 @@ def view_morning(profile) -> tuple[str, None]:
     if top:
         lines.append("Главное из задач:")
         lines += [f"· {t.title}" for t in top]
-    return "\n".join(lines), None
+    more, rows = _extra(MORNING, profile)
+    lines += more
+    return "\n".join(lines), ({"inline_keyboard": rows} if rows else None)
 
 
 # Tracked kinds of blocks, found by title as the schedule names them.
@@ -396,6 +421,10 @@ def view_evening(profile) -> tuple[str, dict | None]:
                 for e in open_ones[:12]
             ]
         }
+    more, extra_rows = _extra(EVENING, profile)
+    lines += more
+    if extra_rows:
+        markup = {"inline_keyboard": [*(markup or {}).get("inline_keyboard", []), *extra_rows]}
     if profile.telegram_morning:
         lines.append(f"Завтра в {profile.day_start_time:%H:%M} пришлю план.")
     lines.append("Спокойной ночи!")
@@ -680,6 +709,11 @@ def handle_message(msg: dict) -> None:
             return
         _send(chat_id, f"Имя изменено: {profile.display_name}", MENU)
         return
+    for pattern, handler in MESSAGES:
+        if m := pattern.fullmatch(text):
+            body, markup = handler(profile, m)
+            _send(chat_id, body, markup or MENU)
+            return
     if text.startswith("+") and text[1:].strip():
         from apps.goals.services import goal_link_task
 
@@ -829,6 +863,9 @@ def handle_callback(cb: dict) -> None:
             profile_update(user=profile.user, data={"telegram_chat_id": ""})
             answer = "Telegram отвязан"
             after = ("🔕 Telegram отвязан. Напоминаний больше не будет. /start — снова узнать chat ID.", None)
+
+    if profile is not None and answer == "Не удалось отметить" and parts[0] in CALLBACKS:
+        answer, after = CALLBACKS[parts[0]](profile, parts, msg)
 
     # answer first: it stops the button spinner; the change is already saved either way
     telegram.call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": answer}, retries=1)

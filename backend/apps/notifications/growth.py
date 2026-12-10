@@ -169,5 +169,7 @@ def view_month(profile, first: date) -> tuple[str, None]:
     best = [(bot.KINDS[k], b) for k, _, b in bot.streaks(profile) if b >= 3]
     if best:
         lines.append("🔥 Лучшие серии: " + ", ".join(f"{icon} {b} дн" for (icon, _, _), b in best))
+    more, _ = bot._extra(bot.MONTH, profile, first)
+    lines += more
     lines.append("Новый месяц — новая серия. Бисмиллях! 🌱")
     return "\n".join(lines), None

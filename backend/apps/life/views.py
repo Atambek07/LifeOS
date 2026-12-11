@@ -342,7 +342,7 @@ class ContactDetailView(APIView):
 class ContactTouchView(APIView):
     """«Пообщались сегодня»."""
 
-    @extend_schema(responses={200: ContactSerializer})
+    @extend_schema(request=None, responses={200: ContactSerializer})
     def post(self, request: Request, pk: str) -> Response:
         c = services.contact_touched(request.user, _get(Contact, request.user, pk))
         return Response(ContactSerializer(c).data)
@@ -437,7 +437,7 @@ class QuranView(APIView):
 class PrepDoneView(APIView):
     """Mark one preparation block done (or back to planned)."""
 
-    @extend_schema(responses={200: dict})
+    @extend_schema(request=None, responses={200: dict})
     def post(self, request: Request, pk: str) -> Response:
         from apps.schedule.models import Event
         from apps.schedule.services import event_set_status

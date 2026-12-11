@@ -407,7 +407,7 @@
 
 @media (max-width: 1023px) {
   .hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'text'
       'day'
@@ -431,7 +431,7 @@
 }
 @media (max-width: 639px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .wide {
     grid-column: auto;
@@ -440,6 +440,7 @@
     grid-template-columns: 1fr;
   }
   .dayCard {
+    flex-wrap: wrap;
     justify-self: stretch;
     padding: var(--space-4);
   }

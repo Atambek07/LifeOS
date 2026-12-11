@@ -748,6 +748,14 @@
   .nav {
     flex-wrap: wrap;
   }
+  .views {
+    width: 100%;
+  }
+  .views a {
+    flex: 1;
+    padding: 6px 4px;
+    text-align: center;
+  }
   /* a phone month: the day number, then the events as a row of dots and a "+N" */
   .monthHead {
     padding: 8px 0;

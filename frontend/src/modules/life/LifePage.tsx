@@ -36,11 +36,28 @@ type Tab = (typeof TABS)[number];
 const ICONS = { study: BookOpen, money: Wallet, sleep: Moon, people: Users, spirit: Sparkles };
 const SLEEP = { 1: '😣', 2: '🙂', 3: '😊' } as const;
 
-/** Every write refreshes the whole life snapshot: it is one small request. */
-function useLifeMutation<A>(fn: (arg: A) => Promise<unknown>, onDone?: () => void) {
+/**
+ * Every write refreshes the whole life snapshot: it is one small request. With `optimistic`
+ * the change shows at once and rolls back if the server refuses it.
+ */
+function useLifeMutation<A>(
+  fn: (arg: A) => Promise<unknown>,
+  onDone?: () => void,
+  optimistic?: (data: LifeData, arg: A) => LifeData,
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
+    onMutate: async (arg: A) => {
+      if (!optimistic) return undefined;
+      await qc.cancelQueries({ queryKey: lifeKey, exact: true });
+      const before = qc.getQueryData<LifeData>(lifeKey);
+      if (before) qc.setQueryData<LifeData>(lifeKey, optimistic(before, arg));
+      return { before };
+    },
+    onError: (_e, _arg, ctx) => {
+      if (ctx?.before) qc.setQueryData(lifeKey, ctx.before);
+    },
     onSuccess: () => onDone?.(),
     onSettled: () => qc.invalidateQueries({ queryKey: lifeKey }),
   });
@@ -145,11 +162,27 @@ function Study({ data }: { data: LifeData }) {
       ).then((r) => setMade(r.blocks)),
     () => setForm(blank),
   );
-  const tickets = useLifeMutation(({ id, n }: { id: string; n: number }) =>
-    lifeApi.editExam(id, { tickets_done: n }),
+  const tickets = useLifeMutation(
+    ({ id, n }: { id: string; n: number }) => lifeApi.editExam(id, { tickets_done: n }),
+    undefined,
+    (d, { id, n }) => ({
+      ...d,
+      exams: d.exams.map((x) => (x.id === id ? { ...x, tickets_done: n } : x)),
+    }),
   );
-  const prep = useLifeMutation(lifeApi.togglePrep);
-  const remove = useLifeMutation(lifeApi.removeExam);
+  const prep = useLifeMutation(lifeApi.togglePrep, undefined, (d, blockId: string) => ({
+    ...d,
+    exams: d.exams.map((x) => ({
+      ...x,
+      prep: x.prep.map((b) =>
+        b.id === blockId ? { ...b, status: b.status === 'DONE' ? 'PLANNED' : 'DONE' } : b,
+      ),
+    })),
+  }));
+  const remove = useLifeMutation(lifeApi.removeExam, undefined, (d, id: string) => ({
+    ...d,
+    exams: d.exams.filter((x) => x.id !== id),
+  }));
   const when = (iso: string) =>
     `${formatKey(iso.slice(0, 10), prefs.language, { weekday: 'short', day: 'numeric' })} ${formatTime(new Date(iso), prefs)}`;
 
@@ -241,7 +274,6 @@ function Study({ data }: { data: LifeData }) {
                             key={b.id}
                             type="button"
                             aria-pressed={b.status === 'DONE'}
-                            disabled={prep.isPending}
                             onClick={() => prep.mutate(b.id)}
                             title={t('study.toggleBlock')}
                           >
@@ -392,12 +424,18 @@ function Money({ data }: { data: LifeData }) {
           }),
     () => setForm(blank),
   );
-  const remove = useLifeMutation(lifeApi.removeExpense);
+  const remove = useLifeMutation(lifeApi.removeExpense, undefined, (d, id: string) => ({
+    ...d,
+    money: { ...d.money, expenses: d.money.expenses.filter((x) => x.id !== id) },
+  }));
   const addIncome = useLifeMutation(
     () => lifeApi.addIncome(inc),
     () => setInc({ amount: '', note: '' }),
   );
-  const removeIncome = useLifeMutation(lifeApi.removeIncome);
+  const removeIncome = useLifeMutation(lifeApi.removeIncome, undefined, (d, id: string) => ({
+    ...d,
+    money: { ...d.money, incomes: d.money.incomes.filter((x) => x.id !== id) },
+  }));
   const saveBudget = useLifeMutation(() =>
     lifeApi.setBudget({
       monthly_limit: budget || '0',
@@ -698,7 +736,14 @@ function Sleep({ data }: { data: LifeData }) {
   const prefs = usePrefs();
   const errorMessage = useErrorMessage();
   const [date, setDate] = useState(data.today);
-  const rate = useLifeMutation((q: number) => lifeApi.rateSleep(date, q));
+  const rate = useLifeMutation(
+    (q: number) => lifeApi.rateSleep(date, q),
+    undefined,
+    (d, q) => ({
+      ...d,
+      sleep: [...d.sleep.filter((x) => x.date !== date), { date, quality: q as 1 | 2 | 3 }],
+    }),
+  );
   const byDate = new Map(data.sleep.map((x) => [x.date, x.quality]));
   const days = Array.from({ length: 14 }, (_, i) => addDays(data.today, i - 13));
   const current = byDate.get(date);
@@ -751,7 +796,6 @@ function Sleep({ data }: { data: LifeData }) {
               key={q}
               type="button"
               aria-pressed={current === q}
-              disabled={rate.isPending}
               onClick={() => rate.mutate(q)}
             >
               {SLEEP[q]} {t(`sleep.q${q}`)}
@@ -815,8 +859,18 @@ function People({ data }: { data: LifeData }) {
       }),
     () => setForm({ name: '', birthday: '', every: '' }),
   );
-  const touch = useLifeMutation(lifeApi.touchContact);
-  const remove = useLifeMutation(lifeApi.removeContact);
+  const touch = useLifeMutation(lifeApi.touchContact, undefined, (d, id: string) => ({
+    ...d,
+    contacts: d.contacts.map((c) =>
+      c.id === id
+        ? { ...c, last_contact: d.today, due: c.due?.kind === 'silent' ? null : c.due }
+        : c,
+    ),
+  }));
+  const remove = useLifeMutation(lifeApi.removeContact, undefined, (d, id: string) => ({
+    ...d,
+    contacts: d.contacts.filter((c) => c.id !== id),
+  }));
   const people = [...data.contacts].sort((a, b) => Number(!!b.due) - Number(!!a.due));
 
   return (

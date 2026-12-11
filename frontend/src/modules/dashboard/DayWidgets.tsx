@@ -292,10 +292,26 @@ function Prayers({ data }: { data: DashboardData }) {
   const { t } = useTranslation('dashboard');
   const prefs = usePrefs();
   const client = useQueryClient();
+  const key = keys.dashboardDay();
+  const flip = (status: string) => (status === 'DONE' ? 'PLANNED' : 'DONE');
   const toggle = useMutation({
-    mutationFn: (e: CalendarEvent) =>
-      scheduleApi.setStatus(e.id!, e.status === 'DONE' ? 'PLANNED' : 'DONE'),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.dashboardDay() }),
+    mutationFn: (e: CalendarEvent) => scheduleApi.setStatus(e.id!, flip(e.status)),
+    // The tick shows at once; the server answer only confirms it (or rolls it back).
+    onMutate: async (e: CalendarEvent) => {
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<DashboardData>(key);
+      client.setQueryData<DashboardData>(
+        key,
+        (d) =>
+          d && {
+            ...d,
+            schedule: d.schedule.map((x) => (x.id === e.id ? { ...x, status: flip(x.status) } : x)),
+          },
+      );
+      return { before };
+    },
+    onError: (_err, _e, ctx) => client.setQueryData(key, ctx?.before),
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
   const prayers = data.schedule.filter(isPrayer);
   if (!prayers.length) return <p className={styles.emptyBlock}>{t('widgets.prayers.none')}</p>;
@@ -310,7 +326,6 @@ function Prayers({ data }: { data: DashboardData }) {
               className={styles.prayer}
               data-done={done || undefined}
               aria-pressed={done}
-              disabled={toggle.isPending}
               onClick={() => toggle.mutate(e)}
             >
               <CircleCheck size={18} aria-hidden="true" />

@@ -21,6 +21,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -204,7 +205,16 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        setContentView(web);
+        // Android 15 draws apps under the status and navigation bars; keep the page between them.
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(INK);
+        root.addView(web);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        setContentView(root);
         if (state == null || web.restoreState(state) == null) web.loadUrl(server + "/");
     }
 

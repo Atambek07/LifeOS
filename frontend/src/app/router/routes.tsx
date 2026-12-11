@@ -30,6 +30,7 @@ const AnalyticsPage = lazy(() => import('@/modules/analytics/AnalyticsPage'));
 const ReviewsPage = lazy(() => import('@/modules/reviews/ReviewsPage'));
 const ReviewPage = lazy(() => import('@/modules/reviews/ReviewPage'));
 const WellnessPage = lazy(() => import('@/modules/wellness/WellnessPage'));
+const LifePage = lazy(() => import('@/modules/life/LifePage'));
 const AssistantPage = lazy(() => import('@/modules/assistant/AssistantPage'));
 
 /** Modules not built yet get a placeholder; their phase comes from the navigation config. */
@@ -70,6 +71,7 @@ export const routes: RouteObject[] = [
       { path: 'reviews', element: <ReviewsPage /> },
       { path: 'reviews/:reviewId', element: <ReviewPage /> },
       { path: 'wellness', element: <WellnessPage /> },
+      { path: 'life', element: <LifePage /> },
       { path: 'assistant', element: <AssistantPage /> },
       { path: 'assistant/:conversationId', element: <AssistantPage /> },
       ...UPCOMING.map(({ to, key, phase }) => ({

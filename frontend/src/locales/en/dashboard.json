@@ -52,6 +52,21 @@
     "prayers": {
       "title": "Prayers today",
       "none": "No prayers in today's schedule."
+    },
+    "money": {
+      "title": "Money today",
+      "left": "{{value}} left to the limit",
+      "over": "limit exceeded by {{value}}",
+      "month": "this month: {{value}}"
+    },
+    "study": {
+      "title": "Exams",
+      "none": "No exams.",
+      "add": "Add an exam",
+      "tickets": "tickets {{done}}/{{total}}"
+    },
+    "people": {
+      "title": "People"
     }
   },
   "day": {
@@ -81,5 +96,6 @@
     "tracked": "Tracked"
   },
   "openHabits": "All habits",
-  "openGoals": "All goals"
+  "openGoals": "All goals",
+  "openLife": "Open Life"
 }

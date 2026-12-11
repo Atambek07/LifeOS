@@ -3,6 +3,7 @@ import {
   ChartColumn,
   ClipboardCheck,
   HeartPulse,
+  House,
   LayoutDashboard,
   ListTodo,
   NotebookPen,
@@ -25,6 +26,7 @@ export type ModuleKey =
   | 'analytics'
   | 'reviews'
   | 'wellness'
+  | 'life'
   | 'assistant'
   | 'settings';
 
@@ -66,6 +68,7 @@ const ALL_GROUPS: NavGroup[] = [
     items: [
       { key: 'habits', to: '/habits', icon: Repeat },
       { key: 'goals', to: '/goals', icon: Target },
+      { key: 'life', to: '/life', icon: House },
       { key: 'journal', to: '/journal', icon: NotebookPen },
       { key: 'wellness', to: '/wellness', icon: HeartPulse },
     ],
@@ -90,7 +93,7 @@ export const SETTINGS_ITEM: NavItem = { key: 'settings', to: '/settings', icon: 
 export const ALL_NAV_ITEMS: NavItem[] = [...ALL_GROUPS.flatMap((g) => g.items), SETTINGS_ITEM];
 
 /** Items shown in the compact mobile tab bar. */
-export const MOBILE_NAV_KEYS: ModuleKey[] = ['dashboard', 'schedule', 'tasks', 'goals'];
+export const MOBILE_NAV_KEYS: ModuleKey[] = ['dashboard', 'schedule', 'tasks', 'life'];
 
 export function navItem(key: ModuleKey): NavItem {
   const item = ALL_NAV_ITEMS.find((i) => i.key === key);

@@ -20,6 +20,7 @@ api_v1 = [
     path("", include("apps.notifications.urls")),
     path("", include("apps.ai_assistant.urls")),
     path("", include("apps.dashboard.urls")),
+    path("", include("apps.life.urls")),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
 ]
 if settings.DEBUG:

@@ -21,6 +21,7 @@ export const NAMESPACES = [
   'analytics',
   'reviews',
   'wellness',
+  'life',
   'assistant',
   'notifications',
 ] as const;

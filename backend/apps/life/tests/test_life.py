@@ -91,6 +91,16 @@ def test_expense_category_limit_and_undo(linked, calls):
     assert "🍽 Еда" in last(calls)
 
 
+def test_category_limit_warning(linked, calls):
+    from apps.life.models import CategoryLimit
+
+    CategoryLimit.objects.create(user=linked, category="FOOD", monthly_limit=1000)
+    say("-850 обед")
+    assert "🟡 🍽 Еда" in last(calls)
+    say("-200 ужин")
+    assert "лимит 1 000 сом превышен" in last(calls)
+
+
 def test_guess_category():
     assert life.guess_category("шаурма и чай") == "FOOD"
     assert life.guess_category("непонятно что") == "OTHER"

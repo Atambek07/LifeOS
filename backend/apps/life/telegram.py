@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from apps.life import services as life
-from apps.life.models import Contact, Exam, Expense, ExpenseCategory, SleepRating
+from apps.life.models import CategoryLimit, Contact, Exam, Expense, ExpenseCategory, SleepRating
 from apps.notifications import bot
 
 log = logging.getLogger(__name__)
@@ -149,9 +149,16 @@ def on_expense(profile, m) -> tuple[str, dict]:
     b = life.budget(profile.user)
     label = ExpenseCategory(e.category).label
     text = f"💸 {life.money(e.amount, b.currency)} · {label}" + (f" · {e.note}" if e.note else "")
-    return text + "\n" + _limit_line(profile), {
-        "inline_keyboard": [[{"text": "↩️ Отменить", "callback_data": f"mx:{e.id}"}]]
-    }
+    text += "\n" + _limit_line(profile)
+    cap = CategoryLimit.objects.filter(user=profile.user, category=e.category).first()
+    if cap:
+        spent = dict(life.month_spent(profile.user)[1]).get(e.category, Decimal(0))
+        got, of = life.money(spent, b.currency), life.money(cap.monthly_limit, b.currency)
+        if spent > cap.monthly_limit:
+            text += f"\n🔴 {label}: {got} — лимит {of} превышен"
+        elif spent >= cap.monthly_limit * Decimal("0.8") > spent - e.amount:  # just crossed 80%
+            text += f"\n🟡 {label}: {got} из {of}"
+    return text, {"inline_keyboard": [[{"text": "↩️ Отменить", "callback_data": f"mx:{e.id}"}]]}
 
 
 def on_undo_expense(profile, parts, msg):
@@ -215,15 +222,23 @@ def on_sleep(profile, parts, msg):
     return SLEEP[q], (f"{text}\nСон: {SLEEP[q]}", None)
 
 
-def sleep_effect(profile, days: int = 30) -> str | None:
-    """Done-rate of blocks after good nights vs bad ones, when there is enough data."""
+MIN_RATED = 5
+
+
+def sleep_stats(profile, days: int = 30) -> dict:
+    """Done-rate of schedule blocks after great nights (3) vs bad ones (1), last `days` days.
+
+    {"rated": n} alone while there is too little data; with enough, also "good" and "bad"
+    as {"pct", "blocks"}.
+    """
     today = bot._today(profile)
     ratings = {
         r.date: r.quality
         for r in SleepRating.objects.filter(user=profile.user, date__gte=today - timedelta(days=days))
     }
-    if len(ratings) < 5:
-        return None
+    out: dict = {"rated": len(ratings)}
+    if len(ratings) < MIN_RATED:
+        return out
     groups: dict[str, list[int]] = {"good": [0, 0], "bad": [0, 0]}
     for e in bot._events(profile, today - timedelta(days=days), today - timedelta(days=1)):
         k = bot.kind_of(e.title)
@@ -233,9 +248,17 @@ def sleep_effect(profile, days: int = 30) -> str | None:
         g = groups["good" if q == 3 else "bad"]
         g[0] += e.status == "DONE"
         g[1] += 1
-    if not groups["good"][1] or not groups["bad"][1]:
+    if groups["good"][1] and groups["bad"][1]:
+        for k, (done, total) in groups.items():
+            out[k] = {"pct": round(done * 100 / total), "blocks": total}
+    return out
+
+
+def sleep_effect(profile, days: int = 30) -> str | None:
+    st = sleep_stats(profile, days)
+    if "good" not in st:
         return None
-    good, bad = (round(g[0] * 100 / g[1]) for g in (groups["good"], groups["bad"]))
+    good, bad = st["good"]["pct"], st["bad"]["pct"]
     return f"😴 После хорошего сна ты делаешь {good}% блоков, после плохого — {bad}%."
 
 

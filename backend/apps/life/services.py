@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import Sum
 
 from apps.accounts.models import Category, User
-from apps.life.models import Budget, Contact, Exam, Expense, ExpenseCategory, SleepRating
+from apps.life.models import Budget, Contact, Exam, Expense, ExpenseCategory, Income, SleepRating
 from common.exceptions import DomainValidationError
 
 M = timedelta(minutes=1)
@@ -102,30 +102,43 @@ def plan_preparation(user: User, exam: Exam) -> int:
 
 @transaction.atomic
 def exam_add(user: User, subject: str, day: date, tickets: int = 0) -> tuple[Exam, int]:
-    from apps.schedule.services import event_create
-
     subject = subject.strip()[:120]
     if not subject:
         raise DomainValidationError(details={"subject": ["Subject is required."]})
     if day < today(user):
         raise DomainValidationError(details={"date": ["The exam date is in the past."]})
+    _unique_subject(user, subject)
     exam = Exam.objects.create(user=user, subject=subject, date=day, tickets_total=tickets)
-    study = Category.objects.filter(user=user, system_key="study").first()
+    _exam_day_event(user, exam)
+    return exam, plan_preparation(user, exam)
+
+
+def _unique_subject(user: User, subject: str, exclude=None) -> None:
+    """Preparation blocks are found by «Подготовка · <subject>», so two upcoming exams can't share it."""
+    qs = Exam.objects.filter(user=user, subject__iexact=subject, date__gte=today(user))
+    if qs.exclude(id=exclude).exists():
+        raise DomainValidationError(
+            details={"subject": ["An upcoming exam with this subject exists; name it differently."]}
+        )
+
+
+def _exam_day_event(user: User, exam: Exam) -> None:
+    from apps.schedule.services import event_create
+
     tz = _tz(user)
     event_create(
         user=user,
         data={
-            "title": f"📝 Экзамен · {subject}",
-            "category": study,
+            "title": f"📝 Экзамен · {exam.subject}",
+            "category": Category.objects.filter(user=user, system_key="study").first(),
             "time_type": "FIXED",
             "timezone": user.profile.timezone,
             "all_day": True,
-            "start_at": datetime.combine(day, time.min, tzinfo=tz),
-            "end_at": datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz),
+            "start_at": datetime.combine(exam.date, time.min, tzinfo=tz),
+            "end_at": datetime.combine(exam.date + timedelta(days=1), time.min, tzinfo=tz),
         },
         force=True,
     )
-    return exam, plan_preparation(user, exam)
 
 
 def exam_find(user: User, text: str) -> Exam | None:
@@ -143,6 +156,68 @@ def tickets_add(user: User, exam: Exam, n: int) -> Exam:
     )
     exam.save(update_fields=["tickets_done", "updated_at"])
     return exam
+
+
+def exam_events(user: User, exam: Exam, *, prep_only: bool = False):
+    """This exam's day event and its preparation blocks from today on."""
+    from apps.schedule.models import Event
+
+    tz = _tz(user)
+    day_start = datetime.combine(exam.date, time.min, tzinfo=tz)
+    events = Event.objects.filter(user=user, deleted_at__isnull=True)
+    lo = max(today(user), exam.date - timedelta(days=exam.prep_days))
+    prep = events.filter(
+        title=f"{PREP} · {exam.subject}",
+        start_at__gte=datetime.combine(lo, time.min, tzinfo=tz),
+        start_at__lt=day_start,
+    ).order_by("start_at")
+    if prep_only:
+        return list(prep)
+    # only this exam's own day event, not one of a same-named exam on another date
+    targets = list(events.filter(title=f"📝 Экзамен · {exam.subject}", all_day=True, start_at=day_start))
+    twin = Exam.objects.filter(user=user, subject=exam.subject).exclude(id=exam.id).exists()
+    return targets + ([] if twin else list(prep))  # prep blocks carry no exam id
+
+
+def _drop_events(user: User, exam: Exam) -> None:
+    """Delete the exam's events; preparation blocks already done stay as history."""
+    from apps.schedule.services import event_delete
+
+    for event in exam_events(user, exam):
+        if event.status != "DONE":
+            event_delete(user=user, event=event)
+
+
+@transaction.atomic
+def exam_delete(user: User, exam: Exam) -> None:
+    """Drop the exam with its exam-day event and the preparation blocks still ahead."""
+    _drop_events(user, exam)
+    exam.delete()
+
+
+@transaction.atomic
+def exam_update(user: User, exam: Exam, data: dict) -> int:
+    """Change subject/date/tickets/prep; a new subject, date or prep plan re-plans the schedule."""
+    data = {k: v for k, v in data.items() if v != getattr(exam, k)}  # only real changes
+    if "subject" in data:
+        data["subject"] = data["subject"].strip()[:120]
+        if not data["subject"]:
+            raise DomainValidationError(details={"subject": ["Subject is required."]})
+        _unique_subject(user, data["subject"], exclude=exam.id)
+    if "date" in data and data["date"] < today(user):
+        raise DomainValidationError(details={"date": ["The exam date is in the past."]})
+    replan = any(k in data for k in ("subject", "date", "prep_minutes", "prep_days"))
+    if replan:
+        _drop_events(user, exam)
+    for k, v in data.items():
+        setattr(exam, k, v)
+    if exam.tickets_total:
+        exam.tickets_done = min(exam.tickets_done, exam.tickets_total)
+    exam.save()
+    if not replan:
+        return 0
+    _exam_day_event(user, exam)
+    return plan_preparation(user, exam)
 
 
 def extend_all_preparation() -> int:
@@ -209,13 +284,22 @@ def guess_category(note: str) -> str:
     )
 
 
-def expense_add(user: User, amount_text: str, note: str) -> Expense:
+def parse_amount(text: str) -> Decimal:
+    """«1 200,50» → Decimal("1200.50"); rejects NaN, ≤ 0, sub-cent and absurd amounts."""
     try:
-        amount = Decimal(amount_text.replace(",", ".").replace(" ", ""))
+        amount = Decimal(str(text).replace(",", ".").replace(" ", ""))
     except InvalidOperation as e:
         raise DomainValidationError(details={"amount": ["Not a number."]}) from e
+    if not amount.is_finite():  # NaN / Infinity parse but break comparisons
+        raise DomainValidationError(details={"amount": ["Not a number."]})
+    amount = amount.quantize(Decimal("0.01"))
     if amount <= 0 or amount > Decimal("10000000"):
         raise DomainValidationError(details={"amount": ["Out of range."]})
+    return amount
+
+
+def expense_add(user: User, amount_text: str, note: str) -> Expense:
+    amount = parse_amount(amount_text)
     note = note.strip()[:200]
     return Expense.objects.create(
         user=user, amount=amount, note=note, category=guess_category(note), spent_on=today(user)
@@ -235,6 +319,12 @@ def month_spent(user: User, first: date | None = None) -> tuple[Decimal, list[tu
         for row in qs.values("category").annotate(total=Sum("amount")).order_by("-total")
     ]
     return sum((t for _, t in by_cat), Decimal(0)), by_cat
+
+
+def month_income(user: User, first: date) -> Decimal:
+    nxt = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    qs = Income.objects.filter(user=user, received_on__gte=first, received_on__lt=nxt)
+    return qs.aggregate(s=Sum("amount"))["s"] or Decimal(0)
 
 
 def day_spent(user: User, day: date) -> Decimal:
@@ -326,16 +416,24 @@ def next_birthday(bday: date, day: date) -> date:
 
 def contacts_due(user: User, day: date) -> list[tuple[Contact, str]]:
     """(contact, reason) for birthdays today/tomorrow and people not contacted for too long."""
+    text = {
+        ("birthday", 0): "🎂 сегодня день рождения",
+        ("birthday", 1): "🎂 завтра день рождения",
+    }
     out = []
     for c in Contact.objects.filter(user=user):
-        if c.birthday:
-            left = (next_birthday(c.birthday, day) - day).days
-            if left == 0:
-                out.append((c, "🎂 сегодня день рождения"))
-                continue
-            if left == 1:
-                out.append((c, "🎂 завтра день рождения"))
-                continue
-        if c.every_days and c.last_contact and (day - c.last_contact).days >= c.every_days:
-            out.append((c, f"давно не общались ({(day - c.last_contact).days} дн)"))
+        due = contact_due(c, day)
+        if due:
+            out.append((c, text.get(due) or f"давно не общались ({due[1]} дн)"))
     return out
+
+
+def contact_due(c: Contact, day: date) -> tuple[str, int] | None:
+    """("birthday", days left 0/1) or ("silent", days without contact), else None."""
+    if c.birthday:
+        left = (next_birthday(c.birthday, day) - day).days
+        if left <= 1:
+            return "birthday", left
+    if c.every_days and c.last_contact and (day - c.last_contact).days >= c.every_days:
+        return "silent", (day - c.last_contact).days
+    return None

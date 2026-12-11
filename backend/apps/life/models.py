@@ -96,3 +96,25 @@ class Contact(OwnedModel):
 
     def __str__(self) -> str:
         return self.name
+
+
+class Income(OwnedModel):
+    amount = models.DecimalField(
+        max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+    )
+    note = models.CharField(max_length=200, default="", blank=True)
+    received_on = models.DateField()
+
+    class Meta:
+        db_table = "life_income"
+        ordering = ["-received_on", "-created_at"]
+        indexes = [models.Index(fields=["user", "received_on"], name="life_income_user_day_ix")]
+
+
+class CategoryLimit(OwnedModel):
+    category = models.CharField(max_length=10, choices=ExpenseCategory.choices)
+    monthly_limit = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        db_table = "life_category_limit"
+        constraints = [models.UniqueConstraint(fields=["user", "category"], name="life_cat_limit_uq")]

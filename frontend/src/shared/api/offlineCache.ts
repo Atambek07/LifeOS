@@ -26,6 +26,9 @@ export function restoreCache(client: QueryClient, userId: string): void {
       return;
     }
     hydrate(client, saved.state as Parameters<typeof hydrate>[1]);
+    // Saved data may be older than it looks (saving lags behind changes, other devices write
+    // too): show it, but let every screen ask the server again when it mounts.
+    void client.invalidateQueries({ refetchType: 'none' });
   } catch {
     forgetCache(); // a corrupt entry must not block the app
   }

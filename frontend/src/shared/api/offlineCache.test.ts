@@ -22,6 +22,13 @@ describe('offline cache', () => {
     expect(next.getQueryData(['life'])).toEqual({ today: '2026-12-11' });
   });
 
+  it('marks restored data stale, so the app asks the server again', async () => {
+    await saved(new QueryClient(), 'u1');
+    const next = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    restoreCache(next, 'u1');
+    expect(next.getQueryCache().find({ queryKey: ['life'] })?.state.isInvalidated).toBe(true);
+  });
+
   it('never shows one user’s data to another and drops it', async () => {
     await saved(new QueryClient(), 'u1');
     const other = new QueryClient();

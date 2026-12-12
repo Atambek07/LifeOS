@@ -29,7 +29,8 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
     if (r)
       setPos(
         align === 'right'
-          ? { top: r.bottom + 6, right: window.innerWidth - r.right }
+          ? // Pinned to the screen edge: the bell sits ~90px in, so a bell-aligned panel overflows left on phones.
+            { top: r.bottom + 6, right: 16 }
           : { top: r.bottom + 6, left: r.left },
       );
     setOpen((v) => !v);

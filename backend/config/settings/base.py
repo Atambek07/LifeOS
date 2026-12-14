@@ -17,6 +17,8 @@ DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
 INSTALLED_APPS = [
+    "unfold",  # admin theme; must precede django.contrib.admin
+    "unfold.contrib.filters",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -65,7 +67,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],  # admin/index.html: the admin dashboard
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -88,7 +90,8 @@ if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
     if _name != ":memory:" and not Path(_name).is_absolute():
         DATABASES["default"]["NAME"] = str(BASE_DIR / _name)
 DATABASES["default"]["ATOMIC_REQUESTS"] = False
-DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
+# 0: under ASGI persistent connections leak one per worker thread and exhaust Postgres slots.
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=0)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Cache / Redis ----------------------------------------------------------------
@@ -119,6 +122,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 REGISTRATION_OPEN = env.bool("REGISTRATION_OPEN", default=True)
+# OAuth Web client id from Google Cloud; empty turns "Sign in with Google" off.
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
 
 # --- I18N / time (SDD §2, ADR-003, ADR-014) ----------------------------------------
 LANGUAGE_CODE = "ru"
@@ -180,6 +185,15 @@ SPECTACULAR_SETTINGS = {
         "AIMessageStatusEnum": "apps.ai_assistant.models.MessageStatus",
         "ReminderStatusEnum": "apps.notifications.models.ReminderStatus",
     },
+}
+
+# --- Admin (Unfold theme) ------------------------------------------------------------
+UNFOLD = {
+    "SITE_TITLE": "LifeOS Admin",
+    "SITE_HEADER": "LifeOS",
+    "SITE_SYMBOL": "spa",
+    "DASHBOARD_CALLBACK": "apps.dashboard.admin_dashboard.dashboard_callback",
+    "SIDEBAR": {"show_search": True, "show_all_applications": True},
 }
 
 # --- JWT (ADR-004) ----------------------------------------------------------------

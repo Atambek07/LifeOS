@@ -44,6 +44,22 @@ Categories=Settings;
 StartupNotify=true
 EOF
 
+cat >"$APPS/lifeos-admin.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=LifeOS Admin
+Name[ru]=LifeOS — админка
+Comment=Open the LifeOS admin without a password (one-time link over SSH)
+Comment[ru]=Админка LifeOS без пароля (одноразовая ссылка через SSH)
+Exec="$ROOT/infra/scripts/lifeos-admin.sh"
+Icon=lifeos
+Terminal=false
+Categories=Office;
+StartupNotify=true
+StartupWMClass=LifeOSAdmin
+EOF
+
 cat >"$AUTOSTART/lifeos.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -58,9 +74,11 @@ X-GNOME-Autostart-enabled=true
 X-GNOME-Autostart-Delay=20
 EOF
 
-cp "$APPS/lifeos.desktop" "$DESKTOP_DIR/lifeos.desktop"
-chmod +x "$DESKTOP_DIR/lifeos.desktop"
-gio set "$DESKTOP_DIR/lifeos.desktop" metadata::trusted true 2>/dev/null || true
+for entry in lifeos.desktop lifeos-admin.desktop; do
+  cp "$APPS/$entry" "$DESKTOP_DIR/$entry"
+  chmod +x "$DESKTOP_DIR/$entry"
+  gio set "$DESKTOP_DIR/$entry" metadata::trusted true 2>/dev/null || true
+done
 
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t \
@@ -81,6 +99,6 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 
 echo "LifeOS installed:"
-echo "  App menu:      LifeOS, LifeOS — настройки"
+echo "  App menu:      LifeOS, LifeOS — настройки, LifeOS — админка"
 echo "  Desktop icon:  $DESKTOP_DIR/lifeos.desktop"
 echo "  Autostart:     $AUTOSTART/lifeos.desktop"

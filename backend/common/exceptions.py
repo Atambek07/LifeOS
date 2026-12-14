@@ -69,6 +69,12 @@ class ForbiddenError(LifeOSError):
     message = "You do not have permission to perform this action."
 
 
+class UnauthorizedError(LifeOSError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "UNAUTHORIZED"
+    message = "Authentication failed."
+
+
 def error_payload(code: str, message: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"success": False, "error": {"code": code, "message": message, "details": details or {}}}
 

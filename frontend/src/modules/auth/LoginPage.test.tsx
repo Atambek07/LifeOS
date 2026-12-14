@@ -9,7 +9,10 @@ import LoginPage from '@/modules/auth/LoginPage';
 import { useAuthStore } from '@/shared/store/authStore';
 import { apiError, mockFetch, sampleProfile } from '@/test/fetchMock';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.google;
+});
 
 // Declarative router: the data router builds undici Requests that reject jsdom's AbortSignal.
 function renderLogin() {
@@ -28,13 +31,13 @@ function renderLogin() {
 
 describe('LoginPage', () => {
   it('validates fields on the client before calling the API', async () => {
-    const { fn } = mockFetch({});
+    const { calls } = mockFetch({});
     renderLogin();
 
     await userEvent.click(screen.getByRole('button', { name: 'Войти' }));
 
     expect(await screen.findAllByText('Обязательное поле.')).toHaveLength(2);
-    expect(fn).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
   });
 
   it('signs in, stores the session in memory and redirects', async () => {
@@ -48,7 +51,10 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Войти' }));
 
     expect(await screen.findByRole('heading', { name: 'dashboard-home' })).toBeInTheDocument();
-    expect(calls[0]!.body).toEqual({ email: 'aibek@example.com', password: 'Str0ng-Passw0rd!' });
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
+      email: 'aibek@example.com',
+      password: 'Str0ng-Passw0rd!',
+    });
     expect(useAuthStore.getState().accessToken).toBe('tok');
   });
 
@@ -61,6 +67,49 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Войти' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Неверный email или пароль.');
+  });
+
+  it('signs in with Google when the server has a client id', async () => {
+    let callback: ((r: { credential: string }) => void) | undefined;
+    const renderButton = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize: (o) => {
+            expect(o.client_id).toBe('cid.apps.googleusercontent.com');
+            callback = o.callback;
+          },
+          renderButton,
+        },
+      },
+    };
+    const { calls } = mockFetch({
+      'GET /auth/google/': () => ({
+        status: 200,
+        body: { client_id: 'cid.apps.googleusercontent.com' },
+      }),
+      'POST /auth/google/': () => ({
+        status: 200,
+        body: { access: 'g-tok', profile: sampleProfile },
+      }),
+    });
+    renderLogin();
+
+    await vi.waitFor(() => expect(renderButton).toHaveBeenCalled());
+    callback!({ credential: 'id-token' });
+
+    expect(await screen.findByRole('heading', { name: 'dashboard-home' })).toBeInTheDocument();
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.body).toMatchObject({ credential: 'id-token', language: 'ru' });
+    expect(useAuthStore.getState().accessToken).toBe('g-tok');
+  });
+
+  it('hides the Google button when the server has no client id', async () => {
+    mockFetch({ 'GET /auth/google/': () => ({ status: 200, body: { client_id: '' } }) });
+    renderLogin();
+
+    await screen.findByRole('button', { name: 'Войти' });
+    expect(document.querySelector('script[src*="accounts.google.com"]')).toBeNull();
   });
 
   it('switches interface language without reload', async () => {

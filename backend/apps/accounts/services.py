@@ -2,18 +2,30 @@
 
 from __future__ import annotations
 
+import json
 from datetime import time
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
 from django.conf import settings
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from apps.accounts.models import Category, CategoryScope, Tag, User, UserProfile, name_key
 from common.audit import audit, diff
-from common.exceptions import ConflictError, DomainValidationError, ForbiddenError
+from common.exceptions import (
+    ConflictError,
+    DomainValidationError,
+    ForbiddenError,
+    LifeOSError,
+    UnauthorizedError,
+)
+from common.models import ActorType
 from common.time import is_valid_timezone, now
 
 # (system_key, default English name, color). Names are translated in the UI by system_key.
@@ -56,11 +68,27 @@ def user_register(
     except DjangoValidationError as exc:
         raise DomainValidationError(details={"password": list(exc.messages)}) from exc
 
+    user = _create_account(
+        email=email, password=password, display_name=display_name, timezone=timezone, language=language
+    )
+    audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    return user
+
+
+def _create_account(
+    *, email: str, password: str | None, display_name: str, timezone: str, language: str
+) -> User:
+    """User + profile + default categories. `password=None` makes an account without a password."""
     try:
         user = User.objects.create_user(email=email, password=password)
     except IntegrityError as exc:  # concurrent registration with the same email
         raise ConflictError("An account with this email already exists.", code="EMAIL_TAKEN") from exc
+    account_setup(user=user, display_name=display_name, timezone=timezone, language=language)
+    return user
 
+
+def account_setup(*, user: User, display_name: str, timezone: str = "UTC", language: str = "ru") -> None:
+    """Profile and default categories every account needs (also for users added in the admin)."""
     UserProfile.objects.create(
         user=user, display_name=display_name.strip(), timezone=timezone, language=language
     )
@@ -76,7 +104,63 @@ def user_register(
         )
         for i, (key, name, color) in enumerate(DEFAULT_CATEGORIES)
     )
-    audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+
+
+GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
+GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+
+
+def google_claims(credential: str) -> dict[str, Any]:
+    """Ask Google to verify a Sign-In ID token (signature, expiry) and return its claims.
+
+    shortcut: one HTTPS call to Google per sign-in; switch to local JWKS verification (google-auth)
+    if sign-ins become frequent.
+    """
+    url = f"{GOOGLE_TOKENINFO_URL}?{urlencode({'id_token': credential})}"
+    try:
+        with urlopen(url, timeout=10) as res:  # noqa: S310 - fixed https URL
+            data = json.load(res)
+    except HTTPError as exc:  # Google answers 400 for invalid or expired tokens
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID") from exc
+    except (URLError, TimeoutError, ValueError) as exc:
+        raise LifeOSError(
+            "Google is not reachable, try again.", code="GOOGLE_UNAVAILABLE", status_code=503
+        ) from exc
+    if not isinstance(data, dict):
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
+    return data
+
+
+@transaction.atomic
+def user_google_sign_in(*, credential: str, timezone: str = "UTC", language: str = "ru") -> User:
+    """Sign in with a Google ID token; creates the account on first sign-in.
+
+    Google has verified the email, so this works even when password registration is closed.
+    """
+    client_id = settings.GOOGLE_CLIENT_ID
+    if not client_id:
+        raise ForbiddenError("Google sign-in is not configured.", code="GOOGLE_DISABLED")
+    claims = google_claims(credential)
+    email = str(claims.get("email") or "").strip().lower()
+    if (
+        claims.get("aud") != client_id
+        or claims.get("iss") not in GOOGLE_ISSUERS
+        or str(claims.get("email_verified")).lower() != "true"
+        or not email
+    ):
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
+
+    user = User.objects.filter(email=email).first()
+    if user is None:
+        _validate_timezone(timezone)
+        name = str(claims.get("name") or "").strip() or email.split("@")[0]
+        user = _create_account(
+            email=email, password=None, display_name=name[:80], timezone=timezone, language=language
+        )
+        audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    if not user.is_active:
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
+    audit(user=user, entity_type="user", entity_id=user.id, action="LOGIN")
     return user
 
 
@@ -154,6 +238,65 @@ def password_change(*, user: User, old_password: str, new_password: str) -> None
 def revoke_all_refresh_tokens(*, user: User) -> None:
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)
+
+
+# --- Admin operations ------------------------------------------------------------------
+
+ANNOUNCEMENT_MAX = 500
+
+
+def _admin_audit(user: User, action: str, by: User) -> None:
+    audit(
+        user=user,
+        entity_type="user",
+        entity_id=user.id,
+        action=action,
+        changes={"by": by.email},
+        actor_type=ActorType.ADMIN,
+    )
+
+
+@transaction.atomic
+def user_set_active(*, user: User, active: bool, by: User) -> bool:
+    """Block or unblock an account. Blocking also signs the person out on every device.
+
+    Returns False when nothing changed; an admin can never block themselves.
+    """
+    if user.pk == by.pk or user.is_active == active:
+        return False
+    user.is_active = active
+    user.save(update_fields=["is_active"])
+    if not active:
+        revoke_all_refresh_tokens(user=user)
+    _admin_audit(user, "UNBLOCK" if active else "BLOCK", by)
+    return True
+
+
+def user_logout_everywhere(*, user: User, by: User) -> None:
+    revoke_all_refresh_tokens(user=user)
+    _admin_audit(user, "LOGOUT_ALL", by)
+
+
+def announcement_send(*, users: QuerySet[User], text: str, by: User) -> int:
+    """Send an in-app (and Telegram, if linked) notification to every active user in `users`."""
+    from apps.notifications.services import notification_create
+
+    text = text.strip()
+    if not text or len(text) > ANNOUNCEMENT_MAX:
+        raise DomainValidationError(details={"text": [f"From 1 to {ANNOUNCEMENT_MAX} characters."]})
+    sent = 0
+    for user in users.filter(is_active=True):
+        notification_create(user=user, type="announcement", message_key="announcement", params={"text": text})
+        sent += 1
+    audit(
+        user=by,
+        entity_type="user",
+        entity_id=by.id,
+        action="ANNOUNCE",
+        changes={"recipients": sent},
+        actor_type=ActorType.ADMIN,
+    )
+    return sent
 
 
 # --- Categories --------------------------------------------------------------------

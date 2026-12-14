@@ -26,3 +26,8 @@
   font-size: 14px;
   color: var(--color-text-muted);
 }
+.google {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}

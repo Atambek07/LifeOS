@@ -180,3 +180,11 @@ class TestLoginRefreshLogout:
         user.is_active = False
         user.save()
         assert self.login(anon_client, user).status_code == 401
+
+
+@pytest.mark.django_db
+def test_login_records_last_login(anon_client, user):
+    assert user.last_login is None
+    anon_client.post("/api/v1/auth/login/", {"email": user.email, "password": PASSWORD})
+    user.refresh_from_db()
+    assert user.last_login is not None

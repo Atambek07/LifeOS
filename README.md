@@ -12,7 +12,6 @@
 
 - Полное руководство пользователя: [`docs/GUIDE.md`](docs/GUIDE.md)
 - Сервер и обслуживание: [`infra/server/README.md`](infra/server/README.md)
-- Требования и архитектура: [PRD](LifeOS%20Product%20Requirements.md), [SDD](LifeOS%20System%20Design%20Document.md)
 
 ## Скриншоты
 

@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.accounts.admin_link import admin_link_login
 from common.views import spa_index
 
 api_v1 = [
@@ -27,6 +28,7 @@ if settings.DEBUG:
     api_v1.append(path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"))
 
 urlpatterns = [
+    path(f"{settings.ADMIN_URL}link/<str:token>/", admin_link_login, name="admin-link"),
     path(settings.ADMIN_URL, admin.site.urls),
     path("api/v1/", include(api_v1)),
 ]

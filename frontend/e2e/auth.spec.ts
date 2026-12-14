@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { confirmEmail } from './email';
+
 /**
  * Phase 0 slice of the PRD §16 acceptance scenario:
  * register (profile, time zone, language) → reload keeps the session → change language →
@@ -15,6 +17,7 @@ test('register, survive reload, switch language, sign out', async ({ page }) => 
   await page.getByLabel('Пароль').fill(password);
   await page.getByLabel('Часовой пояс').selectOption('Asia/Bishkek');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await confirmEmail(page, email);
 
   await expect(page.getByText('E2E', { exact: true })).toBeVisible(); // name in the sidebar user card
   await expect(page.getByText(/Asia\/Bishkek/)).toBeVisible();

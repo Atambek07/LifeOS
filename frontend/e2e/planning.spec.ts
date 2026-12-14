@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { confirmEmail } from './email';
+
 /**
  * Phase 1 slice of the PRD §16 acceptance scenario:
  * capture → triage → plan a task with subtasks → complete; events with conflicts and
@@ -8,10 +10,12 @@ import { expect, test, type Page } from '@playwright/test';
 async function register(page: Page) {
   await page.goto('/register');
   await page.getByLabel('Имя').fill('Planner');
-  await page.getByLabel('Email').fill(`plan-${Date.now()}@lifeos.test`);
+  const email = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@lifeos.test`;
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill('E2e-Test-Passw0rd');
   await page.getByLabel('Часовой пояс').selectOption('Asia/Bishkek');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await confirmEmail(page, email);
   await expect(page.getByText('Planner', { exact: true })).toBeVisible(); // name in the sidebar user card
 }
 

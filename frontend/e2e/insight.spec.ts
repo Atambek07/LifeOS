@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { confirmEmail } from './email';
+
 /**
  * Phase 3–4 slice of the PRD §16 acceptance scenario: the AI drafts but never applies on
  * its own, the weekly review applies decisions, analytics explain themselves, wellness
@@ -9,12 +11,12 @@ import { expect, test, type Page } from '@playwright/test';
 async function register(page: Page) {
   await page.goto('/register');
   await page.getByLabel('Имя').fill('Insight');
-  await page
-    .getByLabel('Email')
-    .fill(`ins-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@lifeos.test`);
+  const email = `ins-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@lifeos.test`;
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill('E2e-Test-Passw0rd');
   await page.getByLabel('Часовой пояс').selectOption('Asia/Bishkek');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await confirmEmail(page, email);
   await expect(page.getByText('Insight', { exact: true })).toBeVisible(); // name in the sidebar user card
 }
 

@@ -24,31 +24,23 @@ def register(client, **overrides):
 
 @pytest.mark.django_db
 class TestRegister:
-    def test_creates_user_profile_and_default_categories(self, anon_client):
+    def test_creates_pending_account_and_emails_a_code(self, anon_client, mailoutbox):
         res = register(anon_client)
-        assert res.status_code == 201
-        body = res.json()
-        assert body["access"]
-        assert body["profile"]["email"] == "new.user@example.com"
-        assert body["profile"]["language"] == "ky"
-        assert body["profile"]["timezone"] == "Asia/Bishkek"
+        assert res.status_code == 202
+        assert res.json() == {"verification_required": True, "email": "new.user@example.com"}
+        assert COOKIE not in res.cookies
 
         user = User.objects.get(email="new.user@example.com")
+        assert user.is_active is False
+        assert user.email_verified_at is None
+        assert user.profile.language == "ky"
         assert Category.objects.filter(user=user, system_key="rest").exists()
         assert AuditLog.objects.filter(user=user, action="REGISTER").exists()
+        assert len(mailoutbox) == 1
+        assert mailoutbox[0].to == ["new.user@example.com"]
 
-    def test_sets_httponly_refresh_cookie(self, anon_client):
-        res = register(anon_client)
-        cookie = res.cookies[COOKIE]
-        assert cookie.value
-        assert cookie["httponly"]
-        assert cookie["path"] == "/api/v1/auth/"
-        assert cookie["samesite"] == "Lax"
-        assert "refresh" not in res.json()
-
-    def test_duplicate_email_case_insensitive(self, anon_client):
-        assert register(anon_client).status_code == 201
-        res = register(APIClient(), email="NEW.user@example.COM")
+    def test_duplicate_of_verified_account(self, anon_client, user):
+        res = register(anon_client, email=user.email.upper())
         assert res.status_code == 409
         assert res.json()["error"]["code"] == "EMAIL_TAKEN"
 

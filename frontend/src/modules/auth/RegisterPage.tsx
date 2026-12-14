@@ -3,25 +3,24 @@ import { ArrowRight, Clock, LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 
 import { ApiError } from '@/shared/api/client';
 import { authApi } from '@/shared/api/auth';
 import type { Language } from '@/shared/api/types';
 import { Alert, Button, SelectField, TextField } from '@/shared/components/ui';
 import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
-import { syncPreferences } from '@/shared/hooks/useSession';
-import { useAuthStore } from '@/shared/store/authStore';
 import { browserTimezone, supportedTimezones } from '@/shared/utils/datetime';
 
 import styles from './auth.module.css';
+import EmailCodeStep from './EmailCodeStep';
 import { PASSWORD_MIN, registerSchema, type RegisterValues } from './schemas';
 
 export default function RegisterPage() {
   const { t, i18n } = useTranslation('auth');
   const toMessage = useErrorMessage();
-  const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const timezones = useMemo(() => supportedTimezones().map((tz) => ({ value: tz, label: tz })), []);
 
   const {
@@ -38,13 +37,11 @@ export default function RegisterPage() {
     setFormError(null);
     try {
       // The language picked in the switcher on this page wins over the initial default.
-      const { access, profile } = await authApi.register({
+      const { email } = await authApi.register({
         ...values,
         language: i18n.language as Language,
       });
-      useAuthStore.getState().setSession(access, profile);
-      syncPreferences(profile);
-      navigate('/', { replace: true });
+      setPendingEmail(email);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'VALIDATION_ERROR') {
         for (const [field, message] of Object.entries(error.fieldErrors())) {
@@ -57,6 +54,8 @@ export default function RegisterPage() {
 
   const fieldError = (message?: string) =>
     message ? t(message, { count: PASSWORD_MIN, defaultValue: message }) : undefined;
+
+  if (pendingEmail) return <EmailCodeStep email={pendingEmail} />;
 
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>

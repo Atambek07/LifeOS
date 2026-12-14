@@ -8,6 +8,7 @@ import PlaceholderPage, { NotFoundPage } from '@/modules/placeholder/Placeholder
 
 const LoginPage = lazy(() => import('@/modules/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/modules/auth/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('@/modules/auth/ForgotPasswordPage'));
 const DashboardPage = lazy(() => import('@/modules/dashboard/DashboardPage'));
 const ProfileSettingsPage = lazy(() => import('@/modules/settings/ProfileSettingsPage'));
 const CategoriesSettingsPage = lazy(() => import('@/modules/settings/CategoriesSettingsPage'));
@@ -42,6 +43,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
     ],
   },
   {

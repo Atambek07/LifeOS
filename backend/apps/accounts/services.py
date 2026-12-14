@@ -16,6 +16,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
+from apps.accounts import email_codes
 from apps.accounts.models import Category, CategoryScope, Tag, User, UserProfile, name_key
 from common.audit import audit, diff
 from common.exceptions import (
@@ -76,11 +77,22 @@ def user_register(
 
 
 def _create_account(
-    *, email: str, password: str | None, display_name: str, timezone: str, language: str
+    *,
+    email: str,
+    password: str | None,
+    display_name: str,
+    timezone: str,
+    language: str,
+    verified: bool = True,
 ) -> User:
-    """User + profile + default categories. `password=None` makes an account without a password."""
+    """User + profile + default categories. `password=None` makes an account without a password.
+
+    Only an email sign-up starts unverified (and inactive) until its code is entered.
+    """
     try:
-        user = User.objects.create_user(email=email, password=password)
+        user = User.objects.create_user(
+            email=email, password=password, email_verified_at=now() if verified else None
+        )
     except IntegrityError as exc:  # concurrent registration with the same email
         raise ConflictError("An account with this email already exists.", code="EMAIL_TAKEN") from exc
     account_setup(user=user, display_name=display_name, timezone=timezone, language=language)
@@ -159,6 +171,14 @@ def user_google_sign_in(*, credential: str, timezone: str = "UTC", language: str
             email=email, password=None, display_name=name[:80], timezone=timezone, language=language
         )
         audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    elif _is_pending(user):
+        # Whoever signed up with this email never proved owning it; Google just did, so the
+        # owner gets the account and the unproven password is dropped.
+        user.is_active = True
+        user.set_unusable_password()
+    if user.email_verified_at is None:
+        user.email_verified_at = now()
+        user.save()
     if not user.is_active:
         raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
     audit(user=user, entity_type="user", entity_id=user.id, action="LOGIN")
@@ -234,6 +254,124 @@ def password_change(*, user: User, old_password: str, new_password: str) -> None
     user.save(update_fields=["password", "updated_at"])
     revoke_all_refresh_tokens(user=user)
     audit(user=user, entity_type="user", entity_id=user.id, action="PASSWORD_CHANGE")
+
+
+# --- Sign-up with an email code, password reset ----------------------------------------
+
+
+def _is_pending(user: User) -> bool:
+    """Signed up with a password but never entered the emailed code (blocked users are verified)."""
+    return not user.is_active and user.email_verified_at is None
+
+
+def _language(user: User) -> str:
+    profile = getattr(user, "profile", None)
+    return profile.language if profile else "ru"
+
+
+@transaction.atomic
+def signup(
+    *, email: str, password: str, display_name: str, timezone: str = "UTC", language: str = "ru"
+) -> str:
+    """Create (or refresh) an inactive account and email a code; the code activates it.
+
+    Signing up again before verifying replaces the password: an unverified account proves
+    nothing, and the code only reaches the real owner of the address.
+    """
+    if not settings.REGISTRATION_OPEN:
+        raise ForbiddenError("Registration is closed.", code="REGISTRATION_CLOSED")
+    _validate_timezone(timezone)
+    email = email.strip().lower()
+    user = User.objects.select_related("profile").filter(email=email).first()
+    if user is not None and not _is_pending(user):
+        raise ConflictError("An account with this email already exists.", code="EMAIL_TAKEN")
+    try:
+        password_validation.validate_password(password, user=user or User(email=email))
+    except DjangoValidationError as exc:
+        raise DomainValidationError(details={"password": list(exc.messages)}) from exc
+
+    if user is None:
+        user = _create_account(
+            email=email,
+            password=password,
+            display_name=display_name,
+            timezone=timezone,
+            language=language,
+            verified=False,
+        )
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    else:
+        user.set_password(password)
+        user.save(update_fields=["password"])
+        UserProfile.objects.filter(user=user).update(
+            display_name=display_name.strip(), timezone=timezone, language=language
+        )
+    email_codes.send_code(email=email, purpose=email_codes.VERIFY, language=language)
+    return email
+
+
+def verification_resend(*, email: str) -> None:
+    """Send a new confirmation code; silent for unknown or already confirmed addresses."""
+    user = User.objects.select_related("profile").filter(email=email.strip().lower()).first()
+    if user is not None and _is_pending(user):
+        email_codes.send_code(email=user.email, purpose=email_codes.VERIFY, language=_language(user))
+
+
+@transaction.atomic
+def email_verify(*, email: str, code: str) -> User:
+    user = User.objects.filter(email=email.strip().lower()).first()
+    if user is None or not _is_pending(user):
+        raise email_codes.CodeError()
+    email_codes.check_code(email=user.email, purpose=email_codes.VERIFY, code=code)
+    user.is_active = True
+    user.email_verified_at = now()
+    user.save(update_fields=["is_active", "email_verified_at"])
+    audit(user=user, entity_type="user", entity_id=user.id, action="EMAIL_VERIFIED")
+    return user
+
+
+def password_reset_request(*, email: str) -> None:
+    """Email a reset code to an active account; silent otherwise so addresses cannot be probed."""
+    user = User.objects.select_related("profile").filter(email=email.strip().lower(), is_active=True).first()
+    if user is None:
+        return
+    try:
+        email_codes.send_code(email=user.email, purpose=email_codes.RESET, language=_language(user))
+    except email_codes.CodeTooSoon:
+        return  # the previous code is still valid; answering differently would reveal the account
+
+
+@transaction.atomic
+def password_reset_confirm(*, email: str, code: str, new_password: str) -> User:
+    user = User.objects.filter(email=email.strip().lower(), is_active=True).first()
+    if user is None:
+        raise email_codes.CodeError()
+    try:  # validate first: a weak password must not burn the code
+        password_validation.validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        raise DomainValidationError(details={"new_password": list(exc.messages)}) from exc
+    email_codes.check_code(email=user.email, purpose=email_codes.RESET, code=code)
+    user.set_password(new_password)
+    if user.email_verified_at is None:
+        user.email_verified_at = now()
+    user.save()
+    revoke_all_refresh_tokens(user=user)
+    audit(user=user, entity_type="user", entity_id=user.id, action="PASSWORD_RESET")
+    return user
+
+
+def login_unverified(*, email: str, password: str) -> bool:
+    """True (and a fresh code is on its way) when the password is right but the email is unconfirmed."""
+    user = User.objects.select_related("profile").filter(email=email.strip().lower()).first()
+    if user is None or not _is_pending(user) or not user.check_password(password):
+        return False
+    try:
+        email_codes.send_code(email=user.email, purpose=email_codes.VERIFY, language=_language(user))
+    except email_codes.CodeTooSoon:
+        pass  # the code sent a moment ago still works
+    return True
 
 
 def revoke_all_refresh_tokens(*, user: User) -> None:

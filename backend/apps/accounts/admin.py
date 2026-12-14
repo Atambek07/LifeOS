@@ -76,6 +76,8 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         return self.inlines if obj else []  # the profile is created right after the user is added
 
     def save_model(self, request, obj, form, change):
+        if not change and obj.email_verified_at is None:
+            obj.email_verified_at = timezone.now()  # the admin vouches for accounts they add
         super().save_model(request, obj, form, change)
         if not change:
             services.account_setup(user=obj, display_name=obj.email.split("@")[0])

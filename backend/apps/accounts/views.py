@@ -32,9 +32,12 @@ from apps.accounts.serializers import (
     AccessResponseSerializer,
     AuthResponseSerializer,
     CategorySerializer,
+    EmailCodeSerializer,
+    EmailSerializer,
     GoogleSignInSerializer,
     LoginSerializer,
     PasswordChangeSerializer,
+    PasswordResetConfirmSerializer,
     ProfileSerializer,
     RegisterSerializer,
     TagSerializer,
@@ -73,13 +76,55 @@ class AuthBaseView(APIView):
     throttle_scope = "auth"
 
 
+class EmailNotVerified(LifeOSError):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "EMAIL_NOT_VERIFIED"
+    message = "Confirm your email: we have sent a code."
+
+
 class RegisterView(AuthBaseView):
-    @extend_schema(request=RegisterSerializer, responses={201: AuthResponseSerializer})
+    """Creates an inactive account and emails a code; /auth/email/verify/ activates and signs in."""
+
+    @extend_schema(request=RegisterSerializer, responses={202: OpenApiResponse(description="Code sent")})
     def post(self, request: Request) -> Response:
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = services.user_register(**serializer.validated_data)
-        return _auth_response(request, user, status.HTTP_201_CREATED)
+        email = services.signup(**serializer.validated_data)
+        return Response({"verification_required": True, "email": email}, status=status.HTTP_202_ACCEPTED)
+
+
+class EmailVerifyView(AuthBaseView):
+    @extend_schema(request=EmailCodeSerializer, responses={200: AuthResponseSerializer})
+    def post(self, request: Request) -> Response:
+        serializer = EmailCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return _auth_response(request, services.email_verify(**serializer.validated_data))
+
+
+class EmailResendView(AuthBaseView):
+    @extend_schema(request=EmailSerializer, responses={204: OpenApiResponse(description="Sent if pending")})
+    def post(self, request: Request) -> Response:
+        serializer = EmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.verification_resend(**serializer.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PasswordResetView(AuthBaseView):
+    @extend_schema(request=EmailSerializer, responses={204: OpenApiResponse(description="Sent if it exists")})
+    def post(self, request: Request) -> Response:
+        serializer = EmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.password_reset_request(**serializer.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PasswordResetConfirmView(AuthBaseView):
+    @extend_schema(request=PasswordResetConfirmSerializer, responses={200: AuthResponseSerializer})
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return _auth_response(request, services.password_reset_confirm(**serializer.validated_data))
 
 
 class LoginView(AuthBaseView):
@@ -93,6 +138,9 @@ class LoginView(AuthBaseView):
             password=serializer.validated_data["password"],
         )
         if user is None or not user.is_active:
+            data = serializer.validated_data
+            if services.login_unverified(email=data["email"], password=data["password"]):
+                raise EmailNotVerified()
             raise InvalidCredentials()
         audit(user=user, entity_type="user", entity_id=user.id, action="LOGIN")
         return _auth_response(request, user)

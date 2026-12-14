@@ -22,6 +22,18 @@ class RegisterSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=Language.choices, default=Language.RU)
 
 
+class EmailSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class EmailCodeSerializer(EmailSerializer):
+    code = serializers.RegexField(r"^\d{6}$", max_length=6)
+
+
+class PasswordResetConfirmSerializer(EmailCodeSerializer):
+    new_password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
+
+
 class GoogleSignInSerializer(serializers.Serializer):
     credential = serializers.CharField(max_length=4096)
     timezone = serializers.CharField(max_length=64, default="UTC", validators=[validate_tz])

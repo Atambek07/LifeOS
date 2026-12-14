@@ -1,8 +1,8 @@
 # LifeOS on a small server
 
 Runs the API, the Celery worker with beat, the Telegram bot and a daily database dump on a
-1 GB Ubuntu 22.04 box, without Docker. The site is private: `tailscale serve` publishes it
-over HTTPS inside your tailnet only.
+1 GB Ubuntu 22.04 box, without Docker. `tailscale funnel` publishes the site over HTTPS on the
+internet (`tailscale serve` instead keeps it inside your tailnet).
 
 ## First time
 
@@ -23,6 +23,17 @@ over HTTPS inside your tailnet only.
 
 Only one copy of the bot may run: stop the laptop's `telegram`, `worker` and `beat`
 containers (or leave `TELEGRAM_BOT_TOKEN` empty there).
+
+7. Public access and sign-in (optional):
+   ```bash
+   sudo tailscale funnel --bg http://127.0.0.1:8090   # off: sudo tailscale funnel --https=443 off
+   ```
+   In `~/lifeos/.env`: `GOOGLE_CLIENT_ID=…apps.googleusercontent.com` (Google Cloud → Google Auth
+   Platform → Clients → Web application, origin `https://lifeos.<tailnet>.ts.net`; the consent
+   screen needs `https://lifeos.<tailnet>.ts.net/privacy.html`), `JWT_REFRESH_DAYS=90`,
+   `REGISTRATION_OPEN=false` (Google sign-in still creates accounts). Restart `lifeos-web`.
+8. Admin: `/admin/` for `is_staff` users. Create one with
+   `.venv/bin/python manage.py createsuperuser` (in `~/lifeos/backend`, `.env` loaded).
 
 ## Every update
 

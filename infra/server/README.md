@@ -32,10 +32,6 @@ containers (or leave `TELEGRAM_BOT_TOKEN` empty there).
    Platform → Clients → Web application, origin `https://lifeos.<tailnet>.ts.net`; the consent
    screen needs `https://lifeos.<tailnet>.ts.net/privacy.html`), `JWT_REFRESH_DAYS=90`,
    `REGISTRATION_OPEN=false` (Google sign-in still creates accounts). Restart `lifeos-web`.
-8. Admin: hide it behind `DJANGO_ADMIN_URL=admin/<random>/` in `.env` (bare `/admin/` then answers 404).
-   Passwordless sign-in: `manage.py admin_link <email>` prints a 60-second, single-use link; the laptop
-   shortcut `infra/scripts/lifeos-admin.sh` does this over SSH. Create an admin with
-   `.venv/bin/python manage.py createsuperuser` (in `~/lifeos/backend`, `.env` loaded).
 
 ## Every update
 

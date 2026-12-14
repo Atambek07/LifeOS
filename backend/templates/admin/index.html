@@ -1,0 +1,148 @@
+{% extends 'admin/base.html' %}
+{% load i18n unfold %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-8">
+
+    {# KPIs #}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1.5rem">
+        {% for k in kpis %}
+            {% component "unfold/components/card.html" with footer=k.footer %}
+                {% component "unfold/components/text.html" %}{{ k.title }}{% endcomponent %}
+                {% component "unfold/components/title.html" %}{{ k.value }}{% endcomponent %}
+            {% endcomponent %}
+        {% endfor %}
+    </div>
+
+    {# Activity chart + health #}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:1.5rem">
+        {% component "unfold/components/card.html" with title="Активность за 14 дней" description="Сколько записей создали и сколько людей было активно" %}
+            <p class="text-sm font-semibold mb-2">Записей создано за день</p>
+            {% component "unfold/components/chart/bar.html" with data=activity_chart height=200 %}{% endcomponent %}
+            <div class="mt-6">
+                <p class="text-sm font-semibold mb-2">Активных людей за день</p>
+                {% component "unfold/components/chart/line.html" with data=people_chart height=140 %}{% endcomponent %}
+            </div>
+        {% endcomponent %}
+
+        {% component "unfold/components/card.html" with title="Состояние системы" description="Проверяется при каждом открытии страницы" %}
+            <ul class="flex flex-col gap-3">
+                {% for h in health %}
+                    <li class="flex flex-row items-center gap-3">
+                        {% if h.ok is True %}
+                            {% include "unfold/helpers/label.html" with text="OK" variant="success" %}
+                        {% elif h.ok is False %}
+                            {% include "unfold/helpers/label.html" with text="Сбой" variant="danger" %}
+                        {% else %}
+                            {% include "unfold/helpers/label.html" with text="Настройка" variant="info" %}
+                        {% endif %}
+                        <span class="font-semibold text-font-important-light dark:text-font-important-dark">{{ h.name }}</span>
+                        <span class="ml-auto text-sm text-right">{{ h.detail }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endcomponent %}
+    </div>
+
+    {# People #}
+    {% component "unfold/components/card.html" with title="Кто как работает" description=people_description %}
+        <div class="-m-6 overflow-x-auto scrollbar-default">
+            <table class="w-full border-separate border-spacing-none">
+                <thead>
+                    <tr class="bg-base-50 dark:bg-base-900">
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Человек</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Последняя активность</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">За 7 дней</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Больше всего</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Всего</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Регистрация</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Статус</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in people %}
+                        <tr>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 pl-6">
+                                <a href="{{ p.url }}" class="font-semibold text-primary-600 dark:text-primary-500">{{ p.name }}</a>
+                                <div class="text-xs">{{ p.email }}</div>
+                            </td>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 whitespace-nowrap">
+                                {% if p.last_activity %}{{ p.last_activity|date:"d.m.Y H:i" }}<div class="text-xs">{{ p.last_activity|timesince }} назад</div>{% else %}—{% endif %}
+                            </td>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 font-semibold">{{ p.actions_7d }}</td>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2">{{ p.top|default:"—" }}</td>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2">{{ p.total }}</td>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 whitespace-nowrap">{{ p.joined|date:"d.m.Y" }}</td>
+                            <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 pr-6">
+                                {% if not p.is_active %}
+                                    {% include "unfold/helpers/label.html" with text="Заблокирован" variant="danger" %}
+                                {% elif p.is_staff %}
+                                    {% include "unfold/helpers/label.html" with text="Админ" variant="primary" %}
+                                {% else %}
+                                    {% include "unfold/helpers/label.html" with text="Активен" variant="success" %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endcomponent %}
+
+    {# Usage + recent #}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:1.5rem">
+        {% component "unfold/components/card.html" with title="Какие разделы используют" description="Записей за 7 / 30 дней и всего" %}
+            <div class="-m-6 overflow-x-auto scrollbar-default">
+                <table class="w-full border-separate border-spacing-none">
+                    <thead>
+                        <tr class="bg-base-50 dark:bg-base-900">
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Раздел</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">7 дней</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Людей</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">30 дней</th>
+                        <th class="border-b border-base-200 dark:border-base-800 font-semibold px-3 py-2 text-left whitespace-nowrap first:pl-6 last:pr-6">Всего</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in usage %}
+                            <tr>
+                                <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 pl-6">
+                                    <a href="{{ u.url }}" class="flex items-center gap-2 font-semibold text-primary-600 dark:text-primary-500">
+                                        <span class="material-symbols-outlined text-base">{{ u.icon }}</span>{{ u.label }}
+                                    </a>
+                                </td>
+                                <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 font-semibold">{{ u.week }}</td>
+                                <td class="border-t border-base-200 dark:border-base-800 px-3 py-2">{{ u.users_week }}</td>
+                                <td class="border-t border-base-200 dark:border-base-800 px-3 py-2">{{ u.month }}</td>
+                                <td class="border-t border-base-200 dark:border-base-800 px-3 py-2 pr-6">{{ u.total }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endcomponent %}
+
+        {% url 'admin:common_auditlog_changelist' as audit_url %}
+        {% component "unfold/components/card.html" with title="Последние действия" description="Журнал аудита" %}
+            <ul class="-my-2 flex flex-col">
+                {% for r in recent %}
+                    <li class="flex flex-row gap-3 py-2 border-b border-base-200 dark:border-base-800 last:border-b-0 text-sm">
+                        <span class="whitespace-nowrap">{{ r.when|date:"d.m H:i" }}</span>
+                        <span class="font-semibold truncate">{{ r.email }}</span>
+                        <span class="ml-auto whitespace-nowrap">{{ r.action }} · {{ r.entity }}</span>
+                    </li>
+                {% empty %}
+                    <li class="py-2 text-sm">Пока пусто</li>
+                {% endfor %}
+            </ul>
+            <a href="{{ audit_url }}" class="block mt-4 text-sm font-semibold text-primary-600 dark:text-primary-500">Весь журнал →</a>
+        {% endcomponent %}
+    </div>
+</div>
+{% endblock %}

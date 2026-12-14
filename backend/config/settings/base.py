@@ -67,7 +67,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],  # admin/index.html: the admin dashboard
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -185,6 +185,15 @@ SPECTACULAR_SETTINGS = {
         "AIMessageStatusEnum": "apps.ai_assistant.models.MessageStatus",
         "ReminderStatusEnum": "apps.notifications.models.ReminderStatus",
     },
+}
+
+# --- Admin (Unfold theme) ------------------------------------------------------------
+UNFOLD = {
+    "SITE_TITLE": "LifeOS Admin",
+    "SITE_HEADER": "LifeOS",
+    "SITE_SYMBOL": "spa",
+    "DASHBOARD_CALLBACK": "apps.dashboard.admin_dashboard.dashboard_callback",
+    "SIDEBAR": {"show_search": True, "show_all_applications": True},
 }
 
 # --- JWT (ADR-004) ----------------------------------------------------------------

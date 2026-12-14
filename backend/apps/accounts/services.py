@@ -118,7 +118,8 @@ def google_claims(credential: str) -> dict[str, Any]:
     """
     url = f"{GOOGLE_TOKENINFO_URL}?{urlencode({'id_token': credential})}"
     try:
-        with urlopen(url, timeout=10) as res:  # noqa: S310 - fixed https URL
+        # Fixed https URL, so the scheme check does not apply.
+        with urlopen(url, timeout=10) as res:  # noqa: S310  # nosec B310
             data = json.load(res)
     except HTTPError as exc:  # Google answers 400 for invalid or expired tokens
         raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID") from exc

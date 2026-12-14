@@ -32,6 +32,11 @@ containers (or leave `TELEGRAM_BOT_TOKEN` empty there).
    Platform → Clients → Web application, origin `https://lifeos.<tailnet>.ts.net`; the consent
    screen needs `https://lifeos.<tailnet>.ts.net/privacy.html`), `JWT_REFRESH_DAYS=90`,
    `REGISTRATION_OPEN=false` (Google sign-in still creates accounts). Restart `lifeos-web`.
+8. Email codes (sign-up confirmation, password reset). Gmail: create an app password at
+   https://myaccount.google.com/apppasswords, then in `~/lifeos/.env`:
+   `EMAIL_HOST=smtp.gmail.com`, `EMAIL_HOST_USER=you@gmail.com`, `EMAIL_HOST_PASSWORD=<app password>`,
+   `DEFAULT_FROM_EMAIL=LifeOS <you@gmail.com>`, and `REGISTRATION_OPEN=true` once a test email arrives.
+   Restart `lifeos-web`.
 
 ## Every update
 

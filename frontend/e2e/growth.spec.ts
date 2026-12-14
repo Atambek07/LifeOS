@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { confirmEmail } from './email';
+
 /**
  * Phase 2 slice of the PRD §16 acceptance scenario:
  * create and check off a habit, a goal moved by its milestones and tasks, a daily reflection,
@@ -8,12 +10,12 @@ import { expect, test, type Page } from '@playwright/test';
 async function register(page: Page) {
   await page.goto('/register');
   await page.getByLabel('Имя').fill('Grower');
-  await page
-    .getByLabel('Email')
-    .fill(`grow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@lifeos.test`);
+  const email = `grow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@lifeos.test`;
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill('E2e-Test-Passw0rd');
   await page.getByLabel('Часовой пояс').selectOption('Asia/Bishkek');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await confirmEmail(page, email);
   await expect(page.getByText('Grower', { exact: true })).toBeVisible(); // name in the sidebar user card
 }
 

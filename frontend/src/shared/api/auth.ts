@@ -9,6 +9,18 @@ export interface RegisterInput {
   language: Language;
 }
 
+/** Sign-up only sends a code; /auth/email/verify/ activates the account and signs in. */
+export interface SignupResult {
+  verification_required: true;
+  email: string;
+}
+
+export interface PasswordResetInput {
+  email: string;
+  code: string;
+  new_password: string;
+}
+
 export interface GoogleSignInInput {
   credential: string;
   timezone: string;
@@ -22,13 +34,37 @@ export interface LoginInput {
 
 export const authApi = {
   register: (input: RegisterInput) =>
-    request<AuthResponse>('/auth/register/', {
+    request<SignupResult>('/auth/register/', {
       method: 'POST',
       body: input,
       skipAuthRefresh: true,
     }),
   login: (input: LoginInput) =>
     request<AuthResponse>('/auth/login/', { method: 'POST', body: input, skipAuthRefresh: true }),
+  verifyEmail: (email: string, code: string) =>
+    request<AuthResponse>('/auth/email/verify/', {
+      method: 'POST',
+      body: { email, code },
+      skipAuthRefresh: true,
+    }),
+  resendCode: (email: string) =>
+    request<void>('/auth/email/resend/', {
+      method: 'POST',
+      body: { email },
+      skipAuthRefresh: true,
+    }),
+  requestPasswordReset: (email: string) =>
+    request<void>('/auth/password/reset/', {
+      method: 'POST',
+      body: { email },
+      skipAuthRefresh: true,
+    }),
+  confirmPasswordReset: (input: PasswordResetInput) =>
+    request<AuthResponse>('/auth/password/reset/confirm/', {
+      method: 'POST',
+      body: input,
+      skipAuthRefresh: true,
+    }),
   googleConfig: () => request<{ client_id: string }>('/auth/google/', { skipAuthRefresh: true }),
   google: (input: GoogleSignInInput) =>
     request<AuthResponse>('/auth/google/', { method: 'POST', body: input, skipAuthRefresh: true }),

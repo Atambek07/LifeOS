@@ -3,26 +3,27 @@ import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 
+import { ApiError } from '@/shared/api/client';
 import { authApi } from '@/shared/api/auth';
 import type { AuthResponse, Language } from '@/shared/api/types';
 import { Alert, Button, TextField } from '@/shared/components/ui';
 import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
-import { syncPreferences } from '@/shared/hooks/useSession';
-import { useAuthStore } from '@/shared/store/authStore';
 import { browserTimezone } from '@/shared/utils/datetime';
 
 import styles from './auth.module.css';
+import EmailCodeStep from './EmailCodeStep';
 import { GoogleSignIn } from './GoogleSignIn';
 import { loginSchema, PASSWORD_MIN, type LoginValues } from './schemas';
+import { useCompleteSignIn } from './useCompleteSignIn';
 
 export default function LoginPage() {
   const { t, i18n } = useTranslation('auth');
   const toMessage = useErrorMessage();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const completeSignIn = useCompleteSignIn();
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
   const {
     register,
@@ -33,17 +34,25 @@ export default function LoginPage() {
   const signIn = async (call: () => Promise<AuthResponse>) => {
     setFormError(null);
     try {
-      const { access, profile } = await call();
-      useAuthStore.getState().setSession(access, profile);
-      syncPreferences(profile);
-      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(from && from !== '/login' ? from : '/', { replace: true });
+      completeSignIn(await call());
     } catch (error) {
       setFormError(toMessage(error));
     }
   };
 
-  const onSubmit = handleSubmit((values) => signIn(() => authApi.login(values)));
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      completeSignIn(await authApi.login(values));
+    } catch (error) {
+      // Right password, email not confirmed yet: the server has just sent a code.
+      if (error instanceof ApiError && error.code === 'EMAIL_NOT_VERIFIED') {
+        setPendingEmail(values.email.trim());
+      } else {
+        setFormError(toMessage(error));
+      }
+    }
+  });
 
   const onGoogle = (credential: string) =>
     void signIn(() =>
@@ -53,6 +62,8 @@ export default function LoginPage() {
         language: i18n.language as Language,
       }),
     );
+
+  if (pendingEmail) return <EmailCodeStep email={pendingEmail} />;
 
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>
@@ -89,6 +100,9 @@ export default function LoginPage() {
       >
         {t('login.submit')}
       </Button>
+      <p className={styles.switch}>
+        <Link to="/forgot-password">{t('login.forgot')}</Link>
+      </p>
       <GoogleSignIn onCredential={onGoogle} />
       <p className={styles.switch}>
         {t('login.noAccount')} <Link to="/register">{t('login.toRegister')}</Link>

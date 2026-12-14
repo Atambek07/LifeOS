@@ -1,0 +1,27 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+<form method="post" class="flex flex-col gap-6 max-w-2xl">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="send_announcement">
+    <input type="hidden" name="apply" value="1">
+    {% for pk in selected %}<input type="hidden" name="{{ checkbox_name }}" value="{{ pk }}">{% endfor %}
+
+    {% component "unfold/components/card.html" with title="Объявление" description="Придёт в колокольчик приложения и в Telegram, если он подключён" %}
+        <p class="mb-4 text-sm">
+            Получат: <b>{{ active_count }}</b> из {{ users|length }} выбранных (заблокированным не отправляется).
+        </p>
+        {% if error %}
+            <p class="mb-4 text-sm font-semibold text-red-600 dark:text-red-400">{{ error }}</p>
+        {% endif %}
+        <label for="announcement-text" class="block font-semibold mb-2 text-sm">Текст</label>
+        <textarea id="announcement-text" name="text" rows="5" maxlength="{{ max_length }}" required
+                  class="border border-base-200 bg-white rounded-default w-full px-3 py-2 text-sm dark:bg-base-900 dark:border-base-700">{{ text }}</textarea>
+        <div class="flex gap-3 mt-4">
+            <button type="submit" class="bg-primary-600 text-white font-semibold px-4 py-2 rounded-default text-sm">Отправить</button>
+            <a href="{% url 'admin:accounts_user_changelist' %}" class="border border-base-200 dark:border-base-700 font-semibold px-4 py-2 rounded-default text-sm">Отмена</a>
+        </div>
+    {% endcomponent %}
+</form>
+{% endblock %}

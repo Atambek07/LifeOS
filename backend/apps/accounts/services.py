@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from apps.accounts.models import Category, CategoryScope, Tag, User, UserProfile, name_key
@@ -24,6 +25,7 @@ from common.exceptions import (
     LifeOSError,
     UnauthorizedError,
 )
+from common.models import ActorType
 from common.time import is_valid_timezone, now
 
 # (system_key, default English name, color). Names are translated in the UI by system_key.
@@ -81,7 +83,12 @@ def _create_account(
         user = User.objects.create_user(email=email, password=password)
     except IntegrityError as exc:  # concurrent registration with the same email
         raise ConflictError("An account with this email already exists.", code="EMAIL_TAKEN") from exc
+    account_setup(user=user, display_name=display_name, timezone=timezone, language=language)
+    return user
 
+
+def account_setup(*, user: User, display_name: str, timezone: str = "UTC", language: str = "ru") -> None:
+    """Profile and default categories every account needs (also for users added in the admin)."""
     UserProfile.objects.create(
         user=user, display_name=display_name.strip(), timezone=timezone, language=language
     )
@@ -97,7 +104,6 @@ def _create_account(
         )
         for i, (key, name, color) in enumerate(DEFAULT_CATEGORIES)
     )
-    return user
 
 
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
@@ -232,6 +238,65 @@ def password_change(*, user: User, old_password: str, new_password: str) -> None
 def revoke_all_refresh_tokens(*, user: User) -> None:
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)
+
+
+# --- Admin operations ------------------------------------------------------------------
+
+ANNOUNCEMENT_MAX = 500
+
+
+def _admin_audit(user: User, action: str, by: User) -> None:
+    audit(
+        user=user,
+        entity_type="user",
+        entity_id=user.id,
+        action=action,
+        changes={"by": by.email},
+        actor_type=ActorType.ADMIN,
+    )
+
+
+@transaction.atomic
+def user_set_active(*, user: User, active: bool, by: User) -> bool:
+    """Block or unblock an account. Blocking also signs the person out on every device.
+
+    Returns False when nothing changed; an admin can never block themselves.
+    """
+    if user.pk == by.pk or user.is_active == active:
+        return False
+    user.is_active = active
+    user.save(update_fields=["is_active"])
+    if not active:
+        revoke_all_refresh_tokens(user=user)
+    _admin_audit(user, "UNBLOCK" if active else "BLOCK", by)
+    return True
+
+
+def user_logout_everywhere(*, user: User, by: User) -> None:
+    revoke_all_refresh_tokens(user=user)
+    _admin_audit(user, "LOGOUT_ALL", by)
+
+
+def announcement_send(*, users: QuerySet[User], text: str, by: User) -> int:
+    """Send an in-app (and Telegram, if linked) notification to every active user in `users`."""
+    from apps.notifications.services import notification_create
+
+    text = text.strip()
+    if not text or len(text) > ANNOUNCEMENT_MAX:
+        raise DomainValidationError(details={"text": [f"From 1 to {ANNOUNCEMENT_MAX} characters."]})
+    sent = 0
+    for user in users.filter(is_active=True):
+        notification_create(user=user, type="announcement", message_key="announcement", params={"text": text})
+        sent += 1
+    audit(
+        user=by,
+        entity_type="user",
+        entity_id=by.id,
+        action="ANNOUNCE",
+        changes={"recipients": sent},
+        actor_type=ActorType.ADMIN,
+    )
+    return sent
 
 
 # --- Categories --------------------------------------------------------------------

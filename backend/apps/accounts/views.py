@@ -6,6 +6,7 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import update_last_login
 from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
@@ -57,6 +58,7 @@ class RefreshInvalid(LifeOSError):
 
 
 def _auth_response(request: Request, user: User, status_code: int = 200) -> Response:
+    update_last_login(None, user)  # shown in the admin; refreshes do not count as a sign-in
     access, refresh = issue_tokens(user)
     profile = selectors.profile_get(user)
     response = Response({"access": access, "profile": ProfileSerializer(profile).data}, status=status_code)

@@ -29,6 +29,7 @@ TEXTS = {
         "goalReached": "Цель «{title}» достигла 100% — завершите её, если готовы",
         "overload": "Похоже на перегрузку: {signals}",
         "reviewDue": "Неделя заканчивается — время для обзора недели",
+        "announcement": "📢 {text}",
     },
     "en": {
         "event": "⏰ “{title}” at {time}",
@@ -36,6 +37,7 @@ TEXTS = {
         "goalReached": "Goal “{title}” reached 100% — complete it when you are ready",
         "overload": "Looks like overload: {signals}",
         "reviewDue": "The week is ending — time for your weekly review",
+        "announcement": "📢 {text}",
     },
     "ky": {
         "event": "⏰ «{title}» саат {time}",
@@ -43,6 +45,7 @@ TEXTS = {
         "goalReached": "«{title}» максаты 100%га жетти — даяр болсоңуз аяктаңыз",
         "overload": "Ашыкча жүктөмгө окшош: {signals}",
         "reviewDue": "Апта бүтүп жатат — апталык сереп убактысы",
+        "announcement": "📢 {text}",
     },
 }
 

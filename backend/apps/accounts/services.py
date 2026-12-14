@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import time
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
 from django.conf import settings
 from django.contrib.auth import password_validation
@@ -13,7 +17,13 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 
 from apps.accounts.models import Category, CategoryScope, Tag, User, UserProfile, name_key
 from common.audit import audit, diff
-from common.exceptions import ConflictError, DomainValidationError, ForbiddenError
+from common.exceptions import (
+    ConflictError,
+    DomainValidationError,
+    ForbiddenError,
+    LifeOSError,
+    UnauthorizedError,
+)
 from common.time import is_valid_timezone, now
 
 # (system_key, default English name, color). Names are translated in the UI by system_key.
@@ -56,6 +66,17 @@ def user_register(
     except DjangoValidationError as exc:
         raise DomainValidationError(details={"password": list(exc.messages)}) from exc
 
+    user = _create_account(
+        email=email, password=password, display_name=display_name, timezone=timezone, language=language
+    )
+    audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    return user
+
+
+def _create_account(
+    *, email: str, password: str | None, display_name: str, timezone: str, language: str
+) -> User:
+    """User + profile + default categories. `password=None` makes an account without a password."""
     try:
         user = User.objects.create_user(email=email, password=password)
     except IntegrityError as exc:  # concurrent registration with the same email
@@ -76,7 +97,64 @@ def user_register(
         )
         for i, (key, name, color) in enumerate(DEFAULT_CATEGORIES)
     )
-    audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    return user
+
+
+GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
+GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+
+
+def google_claims(credential: str) -> dict[str, Any]:
+    """Ask Google to verify a Sign-In ID token (signature, expiry) and return its claims.
+
+    shortcut: one HTTPS call to Google per sign-in; switch to local JWKS verification (google-auth)
+    if sign-ins become frequent.
+    """
+    url = f"{GOOGLE_TOKENINFO_URL}?{urlencode({'id_token': credential})}"
+    try:
+        with urlopen(url, timeout=10) as res:  # noqa: S310 - fixed https URL
+            data = json.load(res)
+    except HTTPError as exc:  # Google answers 400 for invalid or expired tokens
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID") from exc
+    except (URLError, TimeoutError, ValueError) as exc:
+        raise LifeOSError(
+            "Google is not reachable, try again.", code="GOOGLE_UNAVAILABLE", status_code=503
+        ) from exc
+    if not isinstance(data, dict):
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
+    return data
+
+
+@transaction.atomic
+def user_google_sign_in(*, credential: str, timezone: str = "UTC", language: str = "ru") -> User:
+    """Sign in with a Google ID token; creates the account on first sign-in.
+
+    Google has verified the email, so this works even when password registration is closed.
+    """
+    client_id = settings.GOOGLE_CLIENT_ID
+    if not client_id:
+        raise ForbiddenError("Google sign-in is not configured.", code="GOOGLE_DISABLED")
+    claims = google_claims(credential)
+    email = str(claims.get("email") or "").strip().lower()
+    if (
+        claims.get("aud") != client_id
+        or claims.get("iss") not in GOOGLE_ISSUERS
+        or str(claims.get("email_verified")).lower() != "true"
+        or not email
+    ):
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
+
+    user = User.objects.filter(email=email).first()
+    if user is None:
+        _validate_timezone(timezone)
+        name = str(claims.get("name") or "").strip() or email.split("@")[0]
+        user = _create_account(
+            email=email, password=None, display_name=name[:80], timezone=timezone, language=language
+        )
+        audit(user=user, entity_type="user", entity_id=user.id, action="REGISTER")
+    if not user.is_active:
+        raise UnauthorizedError("Google sign-in failed.", code="GOOGLE_TOKEN_INVALID")
+    audit(user=user, entity_type="user", entity_id=user.id, action="LOGIN")
     return user
 
 

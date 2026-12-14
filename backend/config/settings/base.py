@@ -119,6 +119,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 REGISTRATION_OPEN = env.bool("REGISTRATION_OPEN", default=True)
+# OAuth Web client id from Google Cloud; empty turns "Sign in with Google" off.
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
 
 # --- I18N / time (SDD §2, ADR-003, ADR-014) ----------------------------------------
 LANGUAGE_CODE = "ru"

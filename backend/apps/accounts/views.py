@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -30,6 +31,7 @@ from apps.accounts.serializers import (
     AccessResponseSerializer,
     AuthResponseSerializer,
     CategorySerializer,
+    GoogleSignInSerializer,
     LoginSerializer,
     PasswordChangeSerializer,
     ProfileSerializer,
@@ -91,6 +93,21 @@ class LoginView(AuthBaseView):
         if user is None or not user.is_active:
             raise InvalidCredentials()
         audit(user=user, entity_type="user", entity_id=user.id, action="LOGIN")
+        return _auth_response(request, user)
+
+
+class GoogleSignInView(AuthBaseView):
+    """GET: the public client id the page needs to show the button. POST: sign in with an ID token."""
+
+    @extend_schema(request=None, responses={200: OpenApiResponse(description="{client_id}")})
+    def get(self, request: Request) -> Response:
+        return Response({"client_id": settings.GOOGLE_CLIENT_ID})
+
+    @extend_schema(request=GoogleSignInSerializer, responses={200: AuthResponseSerializer})
+    def post(self, request: Request) -> Response:
+        serializer = GoogleSignInSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = services.user_google_sign_in(**serializer.validated_data)
         return _auth_response(request, user)
 
 

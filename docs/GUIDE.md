@@ -4,7 +4,7 @@ LifeOS — личная система, которая сама держит р�
 подстраивает неделю. Главный вход — Telegram-бот, сайт нужен для обзора и правок.
 
 - Сайт: `https://lifeos.<tailnet>.ts.net` — открыт в интернете через Tailscale Funnel
-- Админка: `https://lifeos.<tailnet>.ts.net/admin/` (только для `is_staff`)
+- Админка: секретный адрес из `DJANGO_ADMIN_URL` в `.env` сервера; с ноутбука — ярлык «LifeOS — админка»
 - Бот: тот, чей токен стоит в `TELEGRAM_BOT_TOKEN` на сервере
 - Сервер и обслуживание: [`infra/server/README.md`](../infra/server/README.md)
 
@@ -186,7 +186,14 @@ Android: Chrome → ⋮ → «Установить приложение». Об�
 
 ## 16. Админка
 
-`/admin/` — Django-админка на теме Unfold. Входят пользователи с `is_staff`.
+Django-админка на теме Unfold, только для `is_staff`. Адрес секретный: `DJANGO_ADMIN_URL=admin/<случайная строка>/`
+в `~/lifeos/.env` сервера, голый `/admin/` отвечает 404.
+
+**Вход в один клик.** Ярлык «LifeOS — админка» (`infra/scripts/lifeos-admin.sh`) по SSH просит у сервера
+одноразовую ссылку (`manage.py admin_link <email>`): она живёт 60 секунд, срабатывает один раз и
+открывает админку без пароля. Настройки ярлыка — `~/.config/lifeos/admin.env` (права 600): `LIFEOS_HOST`,
+`LIFEOS_SSH_KEY`, `LIFEOS_ADMIN_EMAIL`. Пароль нигде не хранится; кто может зайти на сервер по SSH, тот
+и так может всё. Если Tailscale выключен, ярлык покажет уведомление.
 
 **Главная (дашборд)** — пересчитывается при каждом открытии:
 

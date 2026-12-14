@@ -9,6 +9,12 @@ export interface RegisterInput {
   language: Language;
 }
 
+export interface GoogleSignInInput {
+  credential: string;
+  timezone: string;
+  language: Language;
+}
+
 export interface LoginInput {
   email: string;
   password: string;
@@ -23,6 +29,9 @@ export const authApi = {
     }),
   login: (input: LoginInput) =>
     request<AuthResponse>('/auth/login/', { method: 'POST', body: input, skipAuthRefresh: true }),
+  googleConfig: () => request<{ client_id: string }>('/auth/google/', { skipAuthRefresh: true }),
+  google: (input: GoogleSignInInput) =>
+    request<AuthResponse>('/auth/google/', { method: 'POST', body: input, skipAuthRefresh: true }),
   logout: () =>
     request<void>('/auth/logout/', {
       method: 'POST',

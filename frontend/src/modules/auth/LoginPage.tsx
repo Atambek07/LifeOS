@@ -6,16 +6,19 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { authApi } from '@/shared/api/auth';
+import type { AuthResponse, Language } from '@/shared/api/types';
 import { Alert, Button, TextField } from '@/shared/components/ui';
 import { useErrorMessage } from '@/shared/hooks/useErrorMessage';
 import { syncPreferences } from '@/shared/hooks/useSession';
 import { useAuthStore } from '@/shared/store/authStore';
+import { browserTimezone } from '@/shared/utils/datetime';
 
 import styles from './auth.module.css';
+import { GoogleSignIn } from './GoogleSignIn';
 import { loginSchema, PASSWORD_MIN, type LoginValues } from './schemas';
 
 export default function LoginPage() {
-  const { t } = useTranslation('auth');
+  const { t, i18n } = useTranslation('auth');
   const toMessage = useErrorMessage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -27,10 +30,10 @@ export default function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
-  const onSubmit = handleSubmit(async (values) => {
+  const signIn = async (call: () => Promise<AuthResponse>) => {
     setFormError(null);
     try {
-      const { access, profile } = await authApi.login(values);
+      const { access, profile } = await call();
       useAuthStore.getState().setSession(access, profile);
       syncPreferences(profile);
       const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
@@ -38,7 +41,18 @@ export default function LoginPage() {
     } catch (error) {
       setFormError(toMessage(error));
     }
-  });
+  };
+
+  const onSubmit = handleSubmit((values) => signIn(() => authApi.login(values)));
+
+  const onGoogle = (credential: string) =>
+    void signIn(() =>
+      authApi.google({
+        credential,
+        timezone: browserTimezone(),
+        language: i18n.language as Language,
+      }),
+    );
 
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>
@@ -75,6 +89,7 @@ export default function LoginPage() {
       >
         {t('login.submit')}
       </Button>
+      <GoogleSignIn onCredential={onGoogle} />
       <p className={styles.switch}>
         {t('login.noAccount')} <Link to="/register">{t('login.toRegister')}</Link>
       </p>
